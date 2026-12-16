@@ -18,6 +18,7 @@ PENTING — batas kemampuan (ditampilkan juga di UI):
 from __future__ import annotations
 
 import math
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,19 +53,41 @@ class YoloOnnxDetector(Detector):
     def __init__(self, model_path: str, use_cuda: bool, conf: float = 0.3, input_size: int = 640):
         import cv2
         self.cv2 = cv2
-        self.net = cv2.dnn.readNetFromONNX(model_path)
-        self.device = "cpu"
-        if use_cuda:
-            try:
-                self.net.setPreferableBackend(cv2.dnn.DNN_BACKEND_CUDA)
-                self.net.setPreferableTarget(cv2.dnn.DNN_TARGET_CUDA)
-                self.device = "cuda"
-            except Exception:  # noqa: BLE001
-                self.device = "cpu"
+        self.model_path = model_path
+        self.device = "cuda" if use_cuda else "cpu"
+        # cv2.dnn.Net TIDAK thread-safe: beberapa video dianalisis paralel dengan detektor yang sama,
+        # sehingga tiap thread memakai instance Net sendiri (bila dibagi, bentuk tensor antar-thread
+        # saling tertimpa -> error "concat2_layer ... getOutShape" / "forwardGraph buf.shape()").
+        self._local = threading.local()
+        self._local.net = self._make_net()  # validasi model saat dimuat
         self.conf = conf
         self.size = input_size
         self.name = f"YOLO-ONNX ({Path(model_path).name})"
         self.available = True
+
+    def _make_net(self):
+        cv2 = self.cv2
+        net = cv2.dnn.readNetFromONNX(self.model_path)
+        if self.device == "cuda":
+            try:
+                net.setPreferableBackend(cv2.dnn.DNN_BACKEND_CUDA)
+                net.setPreferableTarget(cv2.dnn.DNN_TARGET_CUDA)
+            except Exception:  # noqa: BLE001
+                self.device = "cpu"
+        return net
+
+    @property
+    def net(self):
+        net = getattr(self._local, "net", None)
+        if net is None:
+            net = self._local.net = self._make_net()
+        return net
+
+    @net.setter
+    def net(self, value):
+        if "_local" not in self.__dict__:
+            self._local = threading.local()
+        self._local.net = value
 
     def detect(self, frame_bgr):
         cv2 = self.cv2

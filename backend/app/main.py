@@ -27,7 +27,7 @@ from .core.config import APP_NAME, APP_VERSION, FRONTEND_DIST, paths
 from .core.logging_setup import get_logger, setup_logging
 from .database import db
 from .downloader.router import DownloaderModule
-from .services import batch_service, export_service, hardware_service
+from .services import batch_service, export_service, hardware_service, integration_service
 from .services.timeline_service import NotFound, ValidationError
 from .workers import batch_worker
 
@@ -56,6 +56,8 @@ async def lifespan(app: FastAPI):
     rec = bootstrap()
     app.state.recovered = rec
     downloader_module.startup()
+    # unduhan selesai -> batch Trimmer baru otomatis (bila diaktifkan di Pengaturan)
+    downloader_module.jobs.on_finished = integration_service.auto_batch_from_download
     if os.environ.get("ADT_DISABLE_WORKER") != "1":
         batch_worker.start()
     log.info("%s %s siap. Data: %s", APP_NAME, APP_VERSION, paths.data)

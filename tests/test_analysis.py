@@ -1,4 +1,5 @@
 """Analisis video lokal — uji #4, #5, #6, #21, #22, #23 (CPU)."""
+import numpy as np
 from app.core.config import DEFAULT_SETTINGS
 from app.core.templates_config import get_template, resolve_route
 from app.services import ai_service as A
@@ -83,3 +84,47 @@ def test_gerbang_tol_round_trip_zones(assets):
     ret_codes = [z["point_code"] for z in res["zones"] if z["direction"] == "return"]
     assert out_codes == ["H", "1", "2", "3", "4", "5"]
     assert ret_codes == ["5", "4", "3", "2", "1", "H"]
+
+
+def test_yolox_decoder_grid_and_scores():
+    """Decoder YOLOX: posisi grid/stride, skor = objectness x kelas, hanya kelas relevan."""
+    from app.services import ai_service as A
+
+    class FakeNet:
+        def __init__(self, out):
+            self.out = out
+
+        def setInput(self, blob):
+            assert blob.shape == (1, 3, 640, 640)
+
+        def forward(self):
+            return self.out
+
+    det = A.YoloxOnnxDetector.__new__(A.YoloxOnnxDetector)
+    import cv2
+    det.cv2, det.conf, det.size = cv2, 0.3, 640
+    n = sum((640 // s) ** 2 for s in (8, 16, 32))
+    # bangun grid seperti __init__ tanpa membaca file ONNX
+    grids, strides = [], []
+    for st in (8, 16, 32):
+        k = 640 // st
+        yv, xv = np.meshgrid(np.arange(k), np.arange(k), indexing="ij")
+        grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
+        strides.append(np.full((k * k, 1), st))
+    det.grid, det.stride = np.concatenate(grids).astype(np.float32), np.concatenate(strides).astype(np.float32)
+    out = np.zeros((1, n, 85), np.float32)
+    out[0, 10, 4], out[0, 10, 5 + 5] = 0.9, 0.95      # bus
+    out[0, 6400, 4], out[0, 6400, 5 + 2] = 0.8, 0.9   # mobil (sel pertama stride 16)
+    out[0, 20, 4], out[0, 20, 5 + 16] = 0.9, 0.9      # anjing: bukan kelas relevan
+    out[0, 30, 4], out[0, 30, 5 + 0] = 0.2, 0.5       # di bawah ambang
+    det.net = FakeNet(out)
+    res = sorted(det.detect(np.zeros((360, 640, 3), np.uint8)))
+    assert [c for c, _ in res] == [2, 5]
+    assert abs(dict(res)[5] - 0.855) < 1e-3
+
+
+def test_onnx_format_detection():
+    from app.services import ai_service as A
+    assert A._onnx_format("C:/m/yolox_s_coco_2022nov.onnx", {}) == "yolox"
+    assert A._onnx_format("C:/m/yolov8n.onnx", {}) == "yolov8"
+    assert A._onnx_format("C:/m/custom.onnx", {"format": "yolox"}) == "yolox"

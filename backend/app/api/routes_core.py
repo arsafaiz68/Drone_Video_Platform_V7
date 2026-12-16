@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from ..core.config import (APP_NAME, APP_VERSION, BATCH_STATUS_LABELS, CONCURRENCY_OPTIONS, DEFAULT_SETTINGS,
                            FINAL_DURATIONS, ITEM_STATUS_LABELS, MAX_BATCH_VIDEOS, TRAFFIC_CONDITIONS, paths)
@@ -15,7 +15,7 @@ from ..core.templates_config import all_templates, get_template, route_text
 from ..database import db
 from ..schemas.models import (ModelConfigCreate, ModelConfigUpdate, ProjectCreate, ProjectUpdate,
                               SettingsUpdate, dump)
-from ..services import batch_service, hardware_service
+from ..services import batch_service, hardware_service, point_config_service
 from ..workers import batch_worker
 
 router = APIRouter(prefix="/api")
@@ -120,6 +120,11 @@ def update_settings(body: SettingsUpdate):
         raise HTTPException(400, "Concurrency harus 1, 2, atau 4.")
     if "default_final_duration" in vals and vals["default_final_duration"] not in FINAL_DURATIONS:
         raise HTTPException(400, "Durasi tiap video hasil harus kelipatan 5 detik, antara 10 dan 60 detik.")
+    if vals.get("auto_trimmer_project_id"):
+        try:
+            batch_service.get_project(int(vals["auto_trimmer_project_id"]))
+        except Exception:
+            raise HTTPException(400, "Proyek tujuan batch otomatis tidak ditemukan.")
     if vals.get("output_dir"):
         try:
             Path(vals["output_dir"]).mkdir(parents=True, exist_ok=True)
@@ -136,6 +141,8 @@ def update_settings(body: SettingsUpdate):
 def models():
     cfgs = db.query("SELECT * FROM model_configurations ORDER BY id DESC")
     det = batch_worker._get_detector()
+    point_models = sorted({(get_template((c.get("params") or {}).get("template_code") or "") or {}).get("name", "?")
+                           for c in cfgs if c["kind"] == "point_classifier" and c["enabled"]})
     onnx_files = [{"name": p.name, "path": str(p), "size_mb": round(p.stat().st_size / 2**20, 1)}
                   for p in sorted(paths.models.glob("*.onnx"))]
     return {
@@ -154,8 +161,11 @@ def models():
              "requires_model": False, "note": "Heuristik visual, perlu verifikasi operator"},
             {"name": "Deteksi objek kendaraan/bus/orang", "status": "aktif" if det.available else "perlu model",
              "requires_model": True, "note": "Letakkan model YOLO ONNX di folder models"},
-            {"name": "Pengenalan titik pemantauan / landmark", "status": "perlu model & dataset",
-             "requires_model": True, "note": "Saat ini titik diestimasi dari urutan temporal template"},
+            {"name": "Pengenalan titik pemantauan / landmark",
+             "status": "aktif" if point_models else "perlu model & dataset", "requires_model": True,
+             "note": (f"Config AI aktif untuk: {', '.join(point_models)}" if point_models
+                      else "Muat file config AI (.json) hasil training di menu ini; tanpa model, "
+                           "titik diestimasi dari urutan temporal template")},
             {"name": "Klasifikasi kondisi lalu lintas",
              "status": "saran belum tervalidasi" if det.available else "perlu model",
              "requires_model": True, "note": "Default 'Tidak Teridentifikasi'; operator menetapkan kondisi akhir"},
@@ -187,11 +197,110 @@ def update_model(model_id: int, body: ModelConfigUpdate):
         raise HTTPException(404, "Model tidak ditemukan")
     upd = dump(body)
     if upd.get("enabled"):
-        db.execute("UPDATE model_configurations SET enabled=0 WHERE kind=?", (m["kind"],))
+        if m["kind"] == "point_classifier":  # satu model titik aktif per jenis simpul
+            point_config_service.deactivate_template((m.get("params") or {}).get("template_code"))
+        else:
+            db.execute("UPDATE model_configurations SET enabled=0 WHERE kind=?", (m["kind"],))
     if "params" in upd:
         upd["params_json"] = upd.pop("params")
     db.update("model_configurations", model_id, upd)
     return db.get("model_configurations", model_id)
+
+
+@router.post("/models/point-config/import")
+def import_point_config(body: dict):
+    """Panggil file config AI pengenalan titik (hasil training manual) dari path lokal."""
+    path = (body or {}).get("path", "").strip().strip('"')
+    if not path or not os.path.isfile(path):
+        raise HTTPException(400, "File config AI tidak ditemukan.")
+    return point_config_service.register_config(path, bool(body.get("activate", True)))
+
+
+@router.post("/models/point-config/upload")
+async def upload_point_config(file: UploadFile = File(...), activate: bool = Form(True)):
+    """Unggah file config AI pengenalan titik (.json) dari komputer operator."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "File config AI kosong.")
+    if len(content) > 50 * 2**20:
+        raise HTTPException(400, "File config AI terlalu besar (maks 50 MB).")
+    return point_config_service.save_uploaded(file.filename or "config.json", content, activate)
+
+
+MAX_ONNX_BYTES = 1024 * 2**20
+
+
+def _register_onnx_upload(file: UploadFile, activate: bool, fmt: str | None) -> dict:
+    """Simpan file detektor ONNX yang diunggah ke folder model, uji muat + forward, lalu daftarkan."""
+    import re
+    import shutil
+
+    import numpy as np
+
+    from ..services import ai_service
+    stem = re.sub(r"[^\w.-]+", "_", Path(file.filename or "model").stem).strip("._") or "model"
+    paths.models.mkdir(parents=True, exist_ok=True)
+    dst = paths.models / f"{stem}.onnx"
+    n = 1
+    while dst.exists():
+        n += 1
+        dst = paths.models / f"{stem}_{n}.onnx"
+    tmp = paths.models / f".{dst.stem}.upload"   # bukan *.onnx: tidak ikut terdeteksi selama diunggah
+    size = 0
+    try:
+        with open(tmp, "wb") as fh:
+            while chunk := file.file.read(4 * 2**20):
+                size += len(chunk)
+                if size > MAX_ONNX_BYTES:
+                    raise HTTPException(400, "File model terlalu besar (maks 1 GB).")
+                fh.write(chunk)
+        if not size:
+            raise HTTPException(400, "File model kosong.")
+        fmt = fmt if fmt in ("yolox", "yolov8") else ai_service._onnx_format(dst.name, {})
+        cls = ai_service.YoloxOnnxDetector if fmt == "yolox" else ai_service.YoloOnnxDetector
+        try:
+            det = cls(str(tmp), False)
+            det.net.setInput(np.zeros((1, 3, det.size, det.size), np.float32))
+            det.net.forward()
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"File bukan model ONNX yang dapat dijalankan OpenCV (format {fmt}): {e}")
+        shutil.move(str(tmp), dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    if activate:
+        db.execute("UPDATE model_configurations SET enabled=0 WHERE kind='detector'")
+    mid = db.insert("model_configurations", {
+        "kind": "detector", "name": f"{dst.stem} ({fmt.upper()})", "path": str(dst), "enabled": int(activate),
+        "params_json": {"conf": 0.3, "format": fmt, "input_size": 640}, "validated": 0, "created_at": db.now_iso()})
+    return db.get("model_configurations", mid)
+
+
+@router.post("/models/upload")
+async def upload_model_file(file: UploadFile = File(...), activate: bool = Form(True), format: str = Form("")):
+    """Unggah file model hasil training: .json = config AI pengenalan titik, .onnx = detektor objek."""
+    ext = Path(file.filename or "").suffix.lower()
+    if ext == ".json":
+        content = await file.read()
+        if not content:
+            raise HTTPException(400, "File config AI kosong.")
+        if len(content) > 50 * 2**20:
+            raise HTTPException(400, "File config AI terlalu besar (maks 50 MB).")
+        return {"type": "point_config", "model": point_config_service.save_uploaded(file.filename, content, activate)}
+    if ext == ".onnx":
+        from starlette.concurrency import run_in_threadpool
+        m = await run_in_threadpool(_register_onnx_upload, file, activate, format or None)
+        return {"type": "detector", "model": m}
+    raise HTTPException(400, "Format file tidak didukung. Gunakan .json (config AI pengenalan titik) atau "
+                             ".onnx (detektor YOLOv8/YOLO11/YOLOX). File .pt/.pth perlu diekspor ke ONNX dulu.")
+
+
+@router.delete("/models/{model_id}")
+def delete_model_config(model_id: int):
+    m = db.get("model_configurations", model_id)
+    if not m:
+        raise HTTPException(404, "Model tidak ditemukan")
+    db.execute("DELETE FROM model_configurations WHERE id=?", (model_id,))
+    return {"deleted": True}
 
 
 @router.post("/dataset/export")

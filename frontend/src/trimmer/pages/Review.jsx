@@ -371,6 +371,7 @@ function FinalTab({ batch, items, tmplOf, finalId, setFinalId }) {
   const fin = useLoad(async () => (finalId ? api.final(finalId) : null), [finalId]);
   const [selSeg, setSelSeg] = useState(null);
   const [previewJob, setPreviewJob] = useState(null);
+  const [picked, setPicked] = useState([]);
   const playerRef = useRef(null);
   const previewRef = useRef(null);
   const [run] = useAction();
@@ -406,18 +407,40 @@ function FinalTab({ batch, items, tmplOf, finalId, setFinalId }) {
     run(() => api.reorderSegments(final.id, ids), "Urutan diubah").then(fin.reload);
   };
   const ds = final?.duration_status;
+  const builtIds = items.map((x) => byVideo[x.video_id]?.id).filter(Boolean);
+  const allPicked = builtIds.length > 0 && builtIds.every((id) => picked.includes(id));
+  const togglePick = (id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const exportPicked = async () => {
+    const ids = picked.filter((id) => builtIds.includes(id));
+    if (!ids.length) return;
+    if (!(await confirm({ title: `Ekspor ${ids.length} video hasil?`, message: "Semua video hasil terpilih diekspor sekaligus (berjalan bersamaan, sisanya antre). Progres dapat dilihat di Riwayat Ekspor.", confirmText: "Ekspor sekarang" }))) return;
+    const r = await run(() => api.exportAll(batch.id, false, ids));
+    if (r) {
+      r.errors.forEach((e) => run(async () => { throw new Error(`Video hasil #${e.final_video_id}: ${e.error}`); }));
+      if (r.started.length) run(async () => true, `${r.started.length} ekspor dimulai — lihat Riwayat Ekspor`);
+      finals.reload(); fin.reload();
+    }
+  };
   return (
     <div className="final-layout">
       <Card title={`Video hasil per video sumber (${Object.keys(byVideo).length}/${items.length})`}
-        actions={<button className="btn btn-sm btn-primary" disabled={!items.length} onClick={buildAll}>Susun semua (1 hasil per video)</button>}>
+        actions={<div className="row">
+          <button className="btn btn-sm" disabled={!builtIds.length} onClick={() => setPicked(allPicked ? [] : builtIds)}>
+            {allPicked ? "Batal pilih semua" : "Pilih semua video tersusun"}</button>
+          <button className="btn btn-sm btn-primary" disabled={!picked.some((id) => builtIds.includes(id))} onClick={exportPicked}>
+            Ekspor terpilih ({picked.filter((id) => builtIds.includes(id)).length})</button>
+          <button className="btn btn-sm" disabled={!items.length} onClick={buildAll}>Susun semua (1 hasil per video)</button>
+        </div>}>
         <p className="small muted" style={{ marginTop: 0 }}>Setiap video sumber menghasilkan satu video hasil berdurasi {batch.final_duration} detik
-          (24 video masuk → 24 video hasil). Video tidak digabung satu sama lain.</p>
+          berisi satu footage untuk setiap titik alur pemantauan (tanpa Home Point). Centang video hasil lalu klik “Ekspor terpilih” untuk ekspor sekaligus.</p>
         <div className="chips">
           {items.map((x, i) => {
             const f = byVideo[x.video_id];
             return f ? (
-              <button key={x.video_id} className={`chip ${finalId === f.id ? "chip-on" : ""}`} onClick={() => setFinalId(f.id)} title={x.filename}>
-                {i + 1}. {f.location_name || x.location_name || x.filename} · {f.total_duration}/{f.target_duration}s <StatusBadge status={f.status} label={f.status} /></button>
+              <span key={x.video_id} className={`chip ${finalId === f.id ? "chip-on" : ""}`} title={x.filename}>
+                <input type="checkbox" checked={picked.includes(f.id)} onChange={() => togglePick(f.id)} title="Pilih untuk ekspor batch" />
+                <span className="clickable" onClick={() => setFinalId(f.id)}>
+                  {i + 1}. {f.location_name || x.location_name || x.filename} · {f.total_duration}/{f.target_duration}s · {f.segment_count} footage <StatusBadge status={f.status} label={f.status} /></span></span>
             ) : <button key={x.video_id} className="chip" disabled={!x.duration} onClick={() => createFor(x)} title={x.filename}>+ {i + 1}. Susun hasil · {x.location_name || x.filename}</button>;
           })}
           {legacy.map((f) => (

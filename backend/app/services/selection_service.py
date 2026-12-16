@@ -300,6 +300,180 @@ def select_segments(candidates: list[dict], template: dict, route: dict, trip_mo
     return {"segments": out, "report": report}
 
 
+def monitoring_points(template: dict, route: dict) -> list[str]:
+    """Titik alur pemantauan (tanpa Home Point) sesuai urutan lintasan pergi, lalu titik yang hanya
+    ada di lintasan kembali. Setiap titik muncul sekali."""
+    out: list[str] = []
+    for code in list(route.get("outbound") or []) + list(route.get("return") or []):
+        if code != "H" and code not in out:
+            out.append(code)
+    if not out:
+        out = [p["code"] for p in template["points"] if p["code"] != "H"]
+    return out
+
+
+def _split_equal(target: float, n: int) -> list[float]:
+    """Bagi ``target`` menjadi ``n`` durasi sama (dibulatkan 0,1 dtk, total tetap tepat)."""
+    base = math.floor(target / n * 10 + 1e-6) / 10
+    parts = [base] * n
+    parts[-1] = round(target - base * (n - 1), 3)
+    return parts
+
+
+def _place_windows(centers: list[float], lengths: list[float], duration: float) -> list[tuple[float, float]]:
+    """Tempatkan jendela berpusat di ``centers`` tanpa tumpang tindih dan di dalam [0, duration].
+    Urutan jendela pada sumbu waktu mengikuti urutan pusatnya."""
+    n = len(centers)
+    order = sorted(range(n), key=lambda i: centers[i])
+    starts = [0.0] * n
+    prev_end = 0.0
+    for i in order:  # maju: jangan mulai sebelum jendela sebelumnya berakhir
+        s = max(centers[i] - lengths[i] / 2, prev_end, 0.0)
+        starts[i] = s
+        prev_end = s + lengths[i]
+    nxt = duration
+    for i in reversed(order):  # mundur: jangan melewati akhir video / jendela berikutnya
+        e = min(starts[i] + lengths[i], nxt)
+        starts[i] = max(0.0, e - lengths[i])
+        nxt = starts[i]
+    return [(round(starts[i], 3), round(starts[i] + lengths[i], 3)) for i in range(n)]
+
+
+def _place_avoiding(centers: list[float], lengths: list[float], duration: float,
+                    exclude: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], bool]:
+    """Seperti ``_place_windows`` tetapi jendela tidak boleh masuk rentang ``exclude`` (footage yang
+    ditolak operator). Setiap titik ditempatkan pada celah bebas terdekat yang masih muat; bila tidak
+    ada yang muat, jendela dipersingkat (dikembalikan flag ``shortened``)."""
+    free = [iv for iv in _free_intervals(list(exclude), duration) if iv[1] - iv[0] > 0.5]
+    if not free:
+        return [(0.0, 0.0)] * len(centers), True
+    room = [b - a for a, b in free]
+    lengths = list(lengths)
+    slot_of, shortened = [0] * len(centers), False
+
+    def dist(c, iv):
+        return 0.0 if iv[0] <= c <= iv[1] else min(abs(c - iv[0]), abs(c - iv[1]))
+
+    for i in sorted(range(len(centers)), key=lambda i: centers[i]):
+        order = sorted(range(len(free)), key=lambda k: dist(centers[i], free[k]))
+        k = next((k for k in order if room[k] >= lengths[i] - EPS), None)
+        if k is None:
+            k = max(range(len(free)), key=lambda k: room[k])
+            lengths[i] = max(0.0, room[k])
+            shortened = True
+        slot_of[i] = k
+        room[k] -= lengths[i]
+    windows: list[tuple[float, float]] = [(0.0, 0.0)] * len(centers)
+    for k, (a, b) in enumerate(free):
+        idx = [i for i in range(len(centers)) if slot_of[i] == k]
+        if not idx:
+            continue
+        placed = _place_windows([min(max(centers[i], a), b) - a for i in idx], [lengths[i] for i in idx], b - a)
+        for i, (s0, s1) in zip(idx, placed):
+            windows[i] = (round(s0 + a, 3), round(s1 + a, 3))
+    return windows, shortened
+
+
+def select_one_per_point(candidates: list[dict], template: dict, route: dict, target: float,
+                         video_id: int, duration: float, zones: list[dict] | None = None,
+                         trip_mode: str = "round_trip",
+                         exclude: list[tuple[float, float]] | None = None) -> dict:
+    """Video hasil per video sumber: TEPAT satu footage untuk setiap titik alur pemantauan
+    (Home Point tidak disertakan). Durasi target dibagi rata ke setiap titik, sehingga target
+    lebih panjang = footage tiap titik lebih panjang, jumlah footage tetap.
+
+    Footage tiap titik dipusatkan pada kandidat AI terbaik titik tersebut (pergi atau kembali) dan
+    diperpanjang ke kiri/kanan pada video sumber bila kandidatnya lebih pendek dari jatah. Titik tanpa
+    kandidat memakai estimasi zona temporal hasil analisis (atau pembagian rata lintasan pergi).
+    """
+    pmap = point_map(template)
+    codes = monitoring_points(template, route)
+    duration = float(duration or 0)
+    warnings: list[str] = []
+    if not codes or duration <= 0:
+        return {"segments": [], "report": {"target": target, "total": 0, "meets_target": False, "slots": [],
+                                           "warnings": ["Video sumber tidak memiliki durasi/titik yang valid."]}}
+
+    by_point: dict[str, list[dict]] = {c: [] for c in codes}
+    for c in candidates:
+        if not c.get("deleted") and c.get("point_code") in by_point:
+            by_point[c["point_code"]].append(c)
+
+    def anchor_score(c):
+        # utamakan footage lintasan pergi agar urutan alur = urutan rekaman; kembali hanya cadangan
+        return (c.get("direction") != "return", candidate_score(c))
+
+    zone_of: dict[str, dict] = {}
+    for z in zones or []:
+        code = z.get("point_code")
+        if code in by_point and (code not in zone_of or z.get("direction") == "outbound"):
+            zone_of[code] = z
+    # estimasi cadangan: lintasan pergi dibagi rata (separuh awal video bila pergi & kembali)
+    span_out = duration / 2 if trip_mode == "round_trip" else duration
+    n = len(codes)
+
+    anchors, centers = [], []
+    for i, code in enumerate(codes):
+        pool = sorted(by_point[code], key=anchor_score, reverse=True)
+        if pool:
+            c = pool[0]
+            anchors.append(c)
+            centers.append((c["start"] + c["end"]) / 2)
+            continue
+        anchors.append(None)
+        z = zone_of.get(code)
+        if z:
+            centers.append((float(z["start"]) + float(z["end"])) / 2)
+        else:
+            centers.append(span_out * (i + 0.5) / n)
+        warnings.append(f"Titik {code} ({pmap[code]['name']}) tidak memiliki kandidat AI; footage diambil dari "
+                        "estimasi posisi titik pada video — perlu verifikasi.")
+
+    if duration <= target + 0.05:
+        # video lebih pendek dari target: seluruh video dibagi menjadi satu potongan per titik
+        warnings.append(f"Durasi video sumber ({duration:.1f} dtk) tidak lebih panjang dari target "
+                        f"{target:.0f} dtk; seluruh video dipakai.")
+        windows = [(round(k * duration / n, 3), round((k + 1) * duration / n, 3)) for k in range(n)]
+    else:
+        lengths = _split_equal(float(target), n)
+        if exclude:
+            windows, shortened = _place_avoiding(centers, lengths, duration, exclude)
+            if shortened:
+                warnings.append("Sebagian footage dipersingkat karena bagian video yang ditolak operator tidak dipakai.")
+        else:
+            windows = _place_windows(centers, lengths, duration)
+
+    segments = []
+    for i, code in enumerate(codes):
+        a, b = windows[i]
+        c = anchors[i]
+        overlaps = c is not None and min(b, c["end"]) - max(a, c["start"]) > 0.25
+        segments.append({
+            "order_index": i,
+            "candidate_id": c.get("id") if overlaps else None,
+            "video_id": video_id,
+            "point_code": code,
+            "direction": (c or {}).get("direction") or "outbound",
+            "role": "point",
+            "start": a,
+            "end": b,
+            "allocated": round(b - a, 3),
+        })
+    total = round(sum(s["allocated"] for s in segments), 3)
+    report = {
+        "target": target,
+        "total": total,
+        "meets_target": abs(total - target) < 0.05,
+        "slots": [{
+            "key": f"point:{code}", "point_code": code, "direction": segments[i]["direction"],
+            "point_name": pmap[code]["name"], "candidates_available": len(by_point[code]),
+            "allocated": segments[i]["allocated"], "missing": anchors[i] is None,
+        } for i, code in enumerate(codes)],
+        "warnings": warnings,
+    }
+    return {"segments": segments, "report": report}
+
+
 def _free_intervals(used: list[tuple[float, float]], duration: float) -> list[list[float]]:
     free, cur = [], 0.0
     for a, b in sorted(used):

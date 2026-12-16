@@ -363,6 +363,14 @@ def create_final_video(project_id: int, group_ids: list[int], target: int, trip_
     return get_final(fid)
 
 
+def _analysis_zones(video_id: int) -> list[dict]:
+    """Zona temporal titik dari analisis AI terakhir video (dipakai bila titik tidak punya kandidat)."""
+    job = db.query_one("SELECT result_json FROM analysis_jobs WHERE video_id=? AND status='done' "
+                       "ORDER BY id DESC LIMIT 1", (video_id,))
+    res = (job or {}).get("result") or {}  # kolom *_json didekode otomatis oleh db.row_to_dict
+    return (res.get("zones") or []) if isinstance(res, dict) else []
+
+
 def select_for_final(final_id: int) -> dict:
     f = _final(final_id)
     tmpl = get_template(f["template_code"])
@@ -372,23 +380,24 @@ def select_for_final(final_id: int) -> dict:
     route = resolve_route(tmpl, custom)
     st = db.get_settings()
     cands = gather_candidates_for_final(f)
-    per_video = bool(f.get("source_video_id"))
-    res = selection_service.select_segments(cands, tmpl, route, f["trip_mode"], f["target_duration"],
-                                            st, available_only=per_video)
-    if per_video:
+    if f.get("source_video_id"):
+        # skema per video: tepat satu footage per titik alur pemantauan (tanpa Home Point)
         v = _video(f["source_video_id"])
         rejected = [(r["t_start"], r["t_end"]) for r in db.query(
             "SELECT t_start, t_end FROM candidate_segments WHERE video_id=? AND deleted=1", (v["id"],))]
-        segs, extra = selection_service.fill_from_source(res["segments"], v["id"], v.get("duration") or 0,
-                                                         f["target_duration"], st, exclude=rejected)
-        total = round(sum(s["end"] - s["start"] for s in segs), 3)
-        report = res["report"]
-        report["warnings"] = [w for w in report["warnings"] if not w.startswith("Footage tidak cukup")] + extra
-        report["total"], report["meets_target"] = total, abs(total - f["target_duration"]) < 0.05
-        if not report["meets_target"] and total > f["target_duration"]:
-            report["warnings"].append(f"Durasi hasil {total:.1f} dtk melebihi target {f['target_duration']} dtk "
-                                      "— perlu persetujuan operator sebelum ekspor.")
-        res = {"segments": segs, "report": report}
+        # footage di timeline bisa lebih panjang dari kandidatnya: rentang footage yang ikut terhapus
+        # karena kandidatnya ditolak juga tidak dipakai lagi
+        for e in db.query("""SELECT e.old_value_json FROM segment_edits e
+                             JOIN candidate_segments c ON c.id = e.candidate_id
+                             WHERE e.final_video_id=? AND e.action='delete_segment' AND c.deleted=1""", (final_id,)):
+            old = e.get("old_value") or {}
+            if old.get("start") is not None and old.get("end") is not None:
+                rejected.append((float(old["start"]), float(old["end"])))
+        res = selection_service.select_one_per_point(cands, tmpl, route, f["target_duration"], v["id"],
+                                                     v.get("duration") or 0, _analysis_zones(v["id"]),
+                                                     f["trip_mode"], exclude=rejected)
+    else:
+        res = selection_service.select_segments(cands, tmpl, route, f["trip_mode"], f["target_duration"], st)
     with db.transaction() as conn:
         conn.execute("DELETE FROM final_video_segments WHERE final_video_id=?", (final_id,))
         for s in res["segments"]:

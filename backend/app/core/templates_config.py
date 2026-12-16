@@ -7,7 +7,7 @@ Struktur setiap template:
   location_type   : jenis lokasi (masuk ke metadata video final)
   points          : daftar titik. ``importance`` = bobot alokasi durasi,
                     ``zone_weight`` = bobot panjang zona temporal saat estimasi
-                    tanpa GPS (Home Point lebih pendek).
+                    tanpa GPS (Home Point berbobot 0).
   route_outbound  : urutan perjalanan pergi
   route_return    : urutan perjalanan kembali
   turnarounds     : titik tempat drone melakukan putar balik (berurutan)
@@ -20,9 +20,10 @@ from __future__ import annotations
 import copy
 import re
 
+# Home Point berbobot 0: tidak mendapat alokasi durasi maupun zona temporal (tidak masuk video hasil).
 HOME = {"code": "H", "number": 0, "name": "Home Point",
-        "description": "Titik awal penerbangan (Home Point).",
-        "importance": 0.3, "zone_weight": 0.5}
+        "description": "Titik awal penerbangan (Home Point). Bobot 0 — tidak dipakai di video hasil.",
+        "importance": 0.0, "zone_weight": 0.0}
 
 
 def _pts(*items):
@@ -38,13 +39,13 @@ TEMPLATES = [
         "code": "pelabuhan",
         "name": "Pelabuhan",
         "location_type": "Pelabuhan",
-        "description": ("Pemantauan pelabuhan penyeberangan: jalan akses & antrean menuju pelabuhan, gerbang/loket "
-                        "tiket, area parkir/kantong penyangga kendaraan, dermaga dan area muat kapal."),
+        "description": ("Pemantauan pelabuhan penyeberangan: alur masuk, gerbang/buffer zone, dermaga, "
+                        "dan alur keluar pelabuhan."),
         "points": _pts(
-            ("Jalan akses / antrean menuju pelabuhan", "Memantau antrean kendaraan di jalan akses pelabuhan.", 1.2),
-            ("Gerbang masuk / loket tiket", "Memantau antrean pada gerbang dan loket tiket.", 1.3),
-            ("Area parkir / kantong penyangga", "Memantau kepadatan kendaraan yang menunggu kapal.", 1.6),
-            ("Dermaga / area muat kapal", "Memantau proses muat kendaraan dan penumpang ke kapal.", 1.4),
+            ("Alur masuk", "Memantau arus dan antrean kendaraan pada alur masuk pelabuhan.", 1.2),
+            ("Gerbang / buffer zone", "Memantau antrean di gerbang/loket dan kepadatan kantong penyangga (buffer zone).", 1.5),
+            ("Dermaga", "Memantau proses muat kendaraan dan penumpang ke kapal.", 1.4),
+            ("Alur keluar", "Memantau arus kendaraan yang keluar dari pelabuhan.", 1.2),
         ),
         "route_outbound": ["H", "1", "2", "3", "4"],
         "route_return": ["4", "3", "2", "1", "H"],

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from ..core.config import MAX_BATCH_VIDEOS, paths
@@ -153,8 +153,14 @@ def build_finals(batch_id: int):
 
 
 @router.post("/batches/{batch_id}/export-all")
-def export_all(batch_id: int, include_individual: bool = False):
+def export_all(batch_id: int, include_individual: bool = False, body: dict | None = Body(None)):
+    """Ekspor video hasil batch sekaligus. ``body.final_ids`` (opsional) membatasi ke video hasil terpilih."""
     finals = timeline_service.list_finals(batch_id=batch_id)
+    ids = (body or {}).get("final_ids")
+    if ids:
+        wanted = {int(i) for i in ids}
+        finals = [f for f in finals if f["id"] in wanted]
+    finals.sort(key=lambda f: (f.get("source_order") if f.get("source_order") is not None else 1e9, f["id"]))
     started, errors = [], []
     for f in finals:
         try:

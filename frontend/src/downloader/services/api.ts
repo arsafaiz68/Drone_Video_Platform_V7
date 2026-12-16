@@ -110,7 +110,7 @@ export const api = {
   livedb: {
     status: () => request<DbStatus>("/api/downloader/livedb/status"),
     test: (cfg: DbConfigInput) => request<DbTestResult>("/api/downloader/livedb/test", post(cfg)),
-    connect: (cfg: DbConfigInput) => request<DbStatus>("/api/downloader/livedb/connect", post(cfg)),
+    connect: (cfg: Partial<DbConfigInput>) => request<DbStatus>("/api/downloader/livedb/connect", post(cfg)),
     disconnect: () => request<DbStatus>("/api/downloader/livedb/disconnect", { method: "POST" }),
     locations: () => request<{ locations: DbLocation[] }>("/api/downloader/livedb/locations"),
     streams: (f: StreamFilter, limit = 500) => {

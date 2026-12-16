@@ -1,10 +1,12 @@
 """Analisis video drone secara lokal.
 
 PENTING — batas kemampuan (ditampilkan juga di UI):
-* Tanpa GPS, identifikasi titik pemantauan (1, 2, 3, ...) adalah ESTIMASI TEMPORAL:
-  lintasan dibagi menurut urutan template dan dirapikan ke batas perubahan adegan.
-  Ini bukan pengenalan lokasi oleh model terlatih, sehingga setiap kandidat
-  ditandai "perlu verifikasi operator".
+* Bila ada model pengenalan titik (config AI di menu Model AI) yang aktif untuk jenis simpul video,
+  zona titik (dan putar balik) ditentukan dari probabilitas model per frame dengan urutan
+  lintasan tetap dijaga (``model_zones`` / ``model_turnaround``).
+* Tanpa model, identifikasi titik pemantauan (1, 2, 3, ...) adalah ESTIMASI TEMPORAL:
+  lintasan dibagi menurut urutan template dan dirapikan ke batas perubahan adegan,
+  sehingga setiap kandidat ditandai "perlu verifikasi operator".
 * Deteksi putar balik memakai dua sinyal visual yang benar-benar dihitung:
   (1) kemiripan cermin (frame sebelum dan sesudah putar balik saling mirip karena
   drone melewati area yang sama) dan (2) pembalikan arah gerak kamera (phase
@@ -26,6 +28,7 @@ import numpy as np
 from ..core.config import paths
 from ..core.logging_setup import get_logger
 from ..core.templates_config import point_map
+from . import point_model
 
 log = get_logger("ai")
 
@@ -87,6 +90,63 @@ class YoloOnnxDetector(Detector):
         return [(int(cls[i]), float(conf[i])) for i in idx if int(cls[i]) in COCO_RELEVANT]
 
 
+class YoloxOnnxDetector(YoloOnnxDetector):
+    """Detektor YOLOX format ONNX (mis. OpenCV Zoo ``object_detection_yolox_2022nov.onnx``).
+
+    Input: RGB letterbox ke ``size`` (pojok kiri atas, isian 114), nilai piksel 0..255 tanpa normalisasi.
+    Output mentah (1, N, 5+C): (dx, dy, log w, log h, objectness, skor kelas...) per sel grid
+    stride 8/16/32; skor = objectness x skor kelas (sudah sigmoid).
+    """
+
+    STRIDES = (8, 16, 32)
+
+    def __init__(self, model_path: str, use_cuda: bool, conf: float = 0.3, input_size: int = 640):
+        super().__init__(model_path, use_cuda, conf, input_size)
+        self.name = f"YOLOX-ONNX ({Path(model_path).name})"
+        grids, strides = [], []
+        for st in self.STRIDES:
+            n = input_size // st
+            yv, xv = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+            grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
+            strides.append(np.full((n * n, 1), st))
+        self.grid = np.concatenate(grids).astype(np.float32)
+        self.stride = np.concatenate(strides).astype(np.float32)
+
+    def detect(self, frame_bgr):
+        cv2 = self.cv2
+        h, w = frame_bgr.shape[:2]
+        r = min(self.size / h, self.size / w)
+        img = np.full((self.size, self.size, 3), 114, np.uint8)
+        img[:int(h * r), :int(w * r)] = cv2.resize(frame_bgr, (int(w * r), int(h * r)),
+                                                    interpolation=cv2.INTER_LINEAR)
+        blob = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None].astype(np.float32)
+        self.net.setInput(blob)
+        out = np.squeeze(self.net.forward())
+        if out.ndim != 2 or len(out) != len(self.grid):
+            return []
+        xy = (out[:, :2] + self.grid) * self.stride
+        wh = np.exp(np.clip(out[:, 2:4], -10, 10)) * self.stride
+        scores = out[:, 4:5] * out[:, 5:]
+        cls = scores.argmax(axis=1)
+        conf = scores[np.arange(len(cls)), cls]
+        keep = conf >= self.conf
+        if not keep.any():
+            return []
+        xy, wh, cls, conf = xy[keep], wh[keep], cls[keep], conf[keep]
+        b = [[float(x - bw / 2), float(y - bh / 2), float(bw), float(bh)] for (x, y), (bw, bh) in zip(xy, wh)]
+        idx = cv2.dnn.NMSBoxesBatched(b, conf.astype(float).tolist(), cls.astype(int).tolist(), self.conf, 0.45)
+        idx = np.array(idx).flatten() if len(idx) else []
+        return [(int(cls[i]), float(conf[i])) for i in idx if int(cls[i]) in COCO_RELEVANT]
+
+
+def _onnx_format(path: str, params: dict) -> str:
+    """Format keluaran model: 'yolox' atau 'yolov8' (dari params ``format`` atau dikenali otomatis)."""
+    fmt = str(params.get("format") or "").lower()
+    if fmt in ("yolox", "yolov8"):
+        return fmt
+    return "yolox" if "yolox" in Path(path).name.lower() else "yolov8"
+
+
 def load_detector(model_cfg: dict | None, use_cuda: bool) -> Detector:
     """Muat detektor dari konfigurasi model; kembali ke Detector() kosong bila gagal."""
     candidates = []
@@ -97,8 +157,10 @@ def load_detector(model_cfg: dict | None, use_cuda: bool) -> Detector:
         if Path(p).is_file():
             try:
                 params = (model_cfg or {}).get("params") or {}
-                det = YoloOnnxDetector(p, use_cuda, conf=float(params.get("conf", 0.3)),
-                                       input_size=int(params.get("input_size", 640)))
+                own = params if model_cfg and p == model_cfg.get("path") else {}
+                cls = YoloxOnnxDetector if _onnx_format(p, own) == "yolox" else YoloOnnxDetector
+                det = cls(p, use_cuda, conf=float(params.get("conf", 0.3)),
+                          input_size=int(params.get("input_size", 640)))
                 det.validated = bool(model_cfg and model_cfg.get("validated"))
                 return det
             except Exception as e:  # noqa: BLE001
@@ -122,11 +184,13 @@ class Samples:
     obj_t: list = field(default_factory=list)
     obj_vehicle: list = field(default_factory=list)
     obj_person: list = field(default_factory=list)
+    desc: list = field(default_factory=list)  # deskriptor frame untuk model pengenalan titik
 
 
 def extract_features(frames, detector: Detector, detector_every: float,
                      progress: Callable[[float], None] | None, duration: float,
-                     should_stop: Callable[[], bool] | None) -> Samples:
+                     should_stop: Callable[[], bool] | None,
+                     descriptor: Callable | None = None) -> Samples:
     import cv2
     s = Samples()
     prev_gray = None
@@ -165,6 +229,8 @@ def extract_features(frames, detector: Detector, detector_every: float,
             s.resp.append(1.0)
             s.resid.append(0.0)
         prev_gray = g
+        if descriptor is not None:
+            s.desc.append(descriptor(frame))
         if detector.available and t - last_det >= detector_every:
             last_det = t
             dets = detector.detect(frame)
@@ -292,6 +358,8 @@ def split_leg(t0: float, t1: float, leg: list[str], pmap: dict, s: Samples,
               change: np.ndarray, times: np.ndarray) -> list[dict]:
     """Bagi rentang waktu satu arah perjalanan menjadi zona titik berurutan."""
     weights = np.array([pmap[c].get("zone_weight", 1.0) for c in leg], float)
+    if weights.sum() <= 0:  # mis. pemetaan manual hanya berisi Home Point (bobot 0)
+        weights = np.ones(len(leg))
     span = t1 - t0
     cum = np.concatenate([[0], np.cumsum(weights) / weights.sum()])
     nominal = [t0 + span * c for c in cum]
@@ -326,6 +394,64 @@ class AnalysisInput:
     point_mapping: list[str] | None = None
     direction_override: str | None = None
     settings: dict = field(default_factory=dict)
+    point_classifier: object | None = None  # point_model.PointClassifier dari config AI aktif
+
+
+def model_turnaround(route: dict, clf, logp_all: np.ndarray, times: np.ndarray) -> dict | None:
+    """Waktu putar balik dari model terlatih: video disegmentasi sebagai urutan lengkap
+    pergi + kembali (mis. 1-2-3-4-3-2-1); putar balik = tengah segmen titik putar balik."""
+    out = [c for c in route["outbound"] if c != "H"]
+    ret = [c for c in route["return"] if c != "H"]
+    if not out or not ret:
+        return None
+    merged = ret[0] == out[-1]
+    seq = out + (ret[1:] if merged else ret)
+    if any(c not in clf.classes for c in seq) or len(times) < 2 * len(seq):
+        return None
+    cols = [clf.classes.index(c) for c in seq]
+    lp = logp_all[:, cols]
+    lp = np.stack([_smooth(lp[:, k], 3) for k in range(lp.shape[1])], axis=1)
+    starts = point_model.ordered_segmentation(lp) + [len(times)]
+    k = len(out) - 1 if merged else len(out)
+    if merged:
+        a, b = starts[k], starts[k + 1]
+        tt = float((times[a] + times[min(b, len(times)) - 1]) / 2)
+        conf = float(np.exp(logp_all[a:b, cols[k]]).mean())
+    else:
+        tt = float(times[starts[k]])
+        conf = float(np.exp(logp_all[starts[k - 1]:starts[k + 1], [cols[k - 1], cols[k]]].max(axis=1)).mean())
+    return {"time": round(tt, 3), "found": True, "confidence": round(conf, 3), "method": "model terlatih"}
+
+
+def model_zones(t0: float, t1: float, leg: list[str], clf, logp_all: np.ndarray,
+                times: np.ndarray) -> list[dict] | None:
+    """Zona titik satu arah perjalanan dari probabilitas model terlatih (urutan lintasan dijaga).
+    Home Point (bobot 0) mendapat zona nol detik. None bila model tidak dapat dipakai."""
+    pts = [c for c in leg if c != "H"]
+    if not pts or any(c not in clf.classes for c in pts):
+        return None
+    i0, i1 = int(np.searchsorted(times, t0)), int(np.searchsorted(times, t1))
+    if i1 - i0 < 2 * len(pts):
+        return None
+    cols = [clf.classes.index(c) for c in pts]
+    lp = logp_all[i0:i1][:, cols]
+    lp = np.stack([_smooth(lp[:, k], 3) for k in range(lp.shape[1])], axis=1)
+    starts = point_model.ordered_segmentation(lp)
+    seg_t = [float(times[i0 + st]) for st in starts]
+    seg_t[0] = t0
+    bounds = seg_t + [t1]
+    zones, k = [], 0
+    for code in leg:
+        if code == "H":
+            at = t0 if k == 0 else t1
+            zones.append({"point_code": "H", "start": round(at, 3), "end": round(at, 3), "model_conf": None})
+            continue
+        a, b = bounds[k], bounds[k + 1]
+        j0, j1 = i0 + starts[k], (i0 + starts[k + 1]) if k + 1 < len(starts) else i1
+        conf = float(np.exp(logp_all[j0:j1, cols[k]]).mean()) if j1 > j0 else 0.0
+        zones.append({"point_code": code, "start": round(a, 3), "end": round(b, 3), "model_conf": round(conf, 3)})
+        k += 1
+    return zones
 
 
 def analyze_video(inp: AnalysisInput, detector: Detector,
@@ -344,9 +470,10 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
             progress(frac, stage)
 
     frames = iter_frames(inp.path, sample_fps, width, should_stop)
+    clf = inp.point_classifier
     s = extract_features(frames, detector, 1.0 / float(st.get("detector_sample_fps", 1.0)),
                          (lambda f: prog(0.05 + 0.8 * f, "Ekstraksi fitur frame")), inp.duration,
-                         should_stop)
+                         should_stop, point_model.frame_descriptor if clf is not None else None)
     if len(s.t) < 2:
         raise RuntimeError("Frame video tidak dapat dibaca (file rusak atau codec tidak didukung).")
     prog(0.86, "Analisis urutan perjalanan")
@@ -379,6 +506,11 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
         object_density = None
         activity_method = "heuristik gerak residual + kepadatan tepi (tanpa model)"
 
+    # --------------------------------------------------- model pengenalan titik (config AI aktif)
+    logp_all = None
+    if clf is not None and not inp.point_mapping and len(s.desc) == len(times):
+        logp_all = np.log(clf.proba(np.stack(s.desc)) + 1e-9)
+
     # --------------------------------------------------- arah & zona
     mapping = inp.point_mapping
     turn = {"found": False}
@@ -389,6 +521,9 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
         legs.append((direction, 0.0, duration, [str(m) for m in mapping]))
     else:
         turn = detect_turnaround(s, sample_fps)
+        mt = model_turnaround(inp.route, clf, logp_all, times)             if logp_all is not None and inp.trip_mode == "round_trip" else None
+        if mt is not None:
+            turn = {**turn, **mt}
         if inp.trip_mode == "round_trip":
             if turn.get("time") is None:
                 warnings.append("Putar balik tidak terdeteksi; video dibagi dua secara temporal. Perlu verifikasi.")
@@ -401,18 +536,28 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
             legs.append(("return", tt, duration, inp.route["return"]))
         else:
             end = duration
-            if turn.get("found") and turn["time"] < duration * 0.95:
+            # dengan model terlatih, titik terakhir dikenali model sehingga lintasan tidak dipotong heuristik
+            if logp_all is None and turn.get("found") and turn["time"] < duration * 0.95:
                 end = turn["time"]
                 warnings.append(f"Terdeteksi kemungkinan putar balik pada {end:.1f} dtk; "
                                 "bagian setelahnya diabaikan (mode pergi saja).")
             legs.append(("outbound", 0.0, end, inp.route["outbound"]))
 
     change = scene_change_curve(s)
+    used_model = False
     zones = []
     for direction, a, b, leg in legs:
-        for z in split_leg(a, b, leg, pmap, s, change, times):
+        mz = model_zones(a, b, leg, clf, logp_all, times) if logp_all is not None else None
+        if mz is None:
+            mz = split_leg(a, b, leg, pmap, s, change, times)
+        else:
+            used_model = True
+        for z in mz:
             z["direction"] = direction
             zones.append(z)
+    if clf is not None and not manual and not used_model:
+        warnings.append("Model pengenalan titik aktif tetapi tidak dapat dipakai untuk video ini; "
+                        "titik diestimasi dari urutan temporal.")
 
     # putar balik sekunder (mis. Gerbang Tol titik 4)
     events = []
@@ -497,8 +642,13 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
                        f"aktivitas {float(activity[ga:gb].mean()):.2f} ({activity_method})"]
             if blur_frac > 0.5:
                 reasons.append("PERINGATAN: sebagian besar frame buram")
-            reasons.append("titik diestimasi dari urutan temporal template" if not manual
-                           else "titik dari pemetaan manual operator")
+            zconf = z.get("model_conf")
+            if manual:
+                reasons.append("titik dari pemetaan manual operator")
+            elif zconf is not None:
+                reasons.append(f"titik dikenali model terlatih {clf.name} (keyakinan {zconf:.0%})")
+            else:
+                reasons.append("titik diestimasi dari urutan temporal template")
             od = float(object_density[ga:gb].mean()) if object_density is not None else None
             traffic = suggest_traffic(od) if od is not None else None
             imp = pmap[z["point_code"]].get("importance", 1.0)
@@ -511,11 +661,11 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
                 "sharpness_score": round(float(sharp[ga:gb].mean()), 4),
                 "activity_score": round(float(activity[ga:gb].mean()), 4),
                 "object_density": round(od, 3) if od is not None else None,
-                "confidence": round(float(base_conf), 3),
+                "confidence": round(float(zconf if zconf is not None else base_conf), 3),
                 "recommended_duration": round(min(rec, t_b - t_a), 2),
                 "reason": "; ".join(reasons),
                 "traffic_suggestion": traffic,
-                "needs_verification": not manual,
+                "needs_verification": not manual and (zconf is None or zconf < 0.7),
                 "is_turnaround": any(e["point_code"] == z["point_code"] and t_a <= e["time"] <= t_b
                                      for e in events),
                 "features": {"blur_fraction": round(blur_frac, 3), "mean_brightness": round(float(bright[ga:gb].mean()), 3),
@@ -548,7 +698,9 @@ def analyze_video(inp: AnalysisInput, detector: Detector,
         "detector": detector.name,
         "detector_available": detector.available,
         "is_heuristic": not detector.available,
-        "point_identification": "manual" if manual else "estimasi temporal (belum ada model titik terlatih)",
+        "point_identification": ("manual" if manual else
+                                 f"model terlatih {clf.name}" + (f" (akurasi validasi {clf.accuracy:.0%})" if clf.accuracy is not None else "")
+                                 if used_model else "estimasi temporal (belum ada model titik terlatih)"),
         "activity_method": activity_method,
         "turnaround": turn,
         "events": events,

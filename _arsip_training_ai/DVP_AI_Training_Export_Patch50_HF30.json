@@ -1,0 +1,1477 @@
+{
+  "schema": "dvp.uaip.ai_training_export",
+  "schema_version": "1.0.0",
+  "exported_at_utc": "2026-12-15T03:45:24+00:00",
+  "project": {
+    "name": "Drone Video Platform / UAIP",
+    "release": "Rev135.76.8 Patch50 HF30",
+    "application_version": "2.93.39",
+    "build_identity": "Rev135.76.8-patch50-hf30-hybrid-storage-google-drive-upload-and-navigation-cache"
+  },
+  "export_scope": {
+    "type": "project_ai_metadata_and_training_configuration",
+    "includes": [
+      "complete model catalogue metadata",
+      "complete dataset catalogue metadata",
+      "AI component/runtime manifest",
+      "pretrained checkpoint source and checksum metadata where declared",
+      "training workflow definitions/defaults/requirements",
+      "source-file SHA-256 integrity references"
+    ],
+    "does_not_include": [
+      "binary model weights/checkpoints (.onnx/.pt/.pth)",
+      "downloaded public datasets/raw videos/images",
+      "machine-local annotation files and user dataset versions",
+      "current live runtime readiness or installed checkpoint status",
+      "trained candidate artifacts and per-job logs/metrics from the installed app"
+    ],
+    "runtime_state": "unknown_not_present_in_uploaded_source_archive",
+    "important": "This is a JSON metadata/configuration export. Neural network weight tensors and media datasets are binary assets and must be exported/downloaded separately; they are not converted to JSON here."
+  },
+  "pretrained_status_summary": {
+    "pretrained_is_already_used": true,
+    "meaning": "Existing pretrained weights initialize inference or fine-tuning; task-specific training continues from those weights where the trainer supports it.",
+    "primary_detector": "libre_rtdetrv4_s_coco",
+    "fallback_detector": "opencv_zoo_yolox_s",
+    "temporal_backbone": "mobilenet_v3_small_imagenet1k",
+    "local_installation_verified": false,
+    "verification_note": "The ZIP contains source code and registries but not checkpoint binaries; the current runtime cache on the target Windows installation must be probed separately."
+  },
+  "pretrained_assets": [
+    {
+      "asset_id": "libre_rtdetrv4_s_coco",
+      "name": "RT-DETRv4-S COCO (LibreYOLO ONNX)",
+      "role": "preferred_general_object_detection",
+      "pretrained": true,
+      "checkpoint_format": "ONNX",
+      "source_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+      "sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078",
+      "size_bytes": 42192126,
+      "declared_checkpoint_license": "Apache-2.0",
+      "bundle_status": "catalogue_and_download_reference_only; checkpoint_binary_not_in_uploaded_project_zip"
+    },
+    {
+      "asset_id": "opencv_zoo_yolox_s",
+      "name": "YOLOX-S OpenCV Zoo COCO",
+      "role": "fallback_general_object_detection",
+      "pretrained": true,
+      "checkpoint_format": "ONNX",
+      "source_url": "https://huggingface.co/opencv/object_detection_yolox/resolve/main/object_detection_yolox_2022nov.onnx",
+      "declared_checkpoint_license": "Apache-2.0 (catalogue declaration; verify package/hash at install)",
+      "bundle_status": "fallback_catalogued_or_bootstrap_managed; checkpoint_binary_not_in_uploaded_project_zip"
+    },
+    {
+      "asset_id": "yolox_s_training_checkpoint",
+      "name": "YOLOX-S pretrained training checkpoint",
+      "role": "fine_tuning_initialization",
+      "pretrained": true,
+      "checkpoint_format": "PyTorch .pth",
+      "source_url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.pth",
+      "bundle_status": "downloaded_by_training_script_when_missing; checkpoint_binary_not_in_uploaded_project_zip"
+    },
+    {
+      "asset_id": "mobilenet_v3_small_imagenet1k",
+      "name": "MobileNetV3-Small ImageNet-1K",
+      "role": "visual_embedding_and_temporal_quality_backbone",
+      "pretrained": true,
+      "checkpoint_format": "TorchVision .pth cache",
+      "source": "TorchVision MobileNet_V3_Small_Weights.DEFAULT",
+      "bundle_status": "lazy_loaded_from_local_torch_cache_after_runtime_provisioning; checkpoint_binary_not_in_uploaded_project_zip"
+    },
+    {
+      "asset_id": "s3d_kinetics400",
+      "name": "S3D Kinetics-400",
+      "role": "optional_temporal_video_context",
+      "pretrained": true,
+      "source_url": "https://download.pytorch.org/models/s3d-d76dad2f.pth",
+      "bundle_status": "optional_pretrained_engine_declared; local installation/readiness not provable from source ZIP"
+    },
+    {
+      "asset_id": "swin3d_t_kinetics400",
+      "name": "Swin3D-T Kinetics-400",
+      "role": "optional_high_compute_temporal_context",
+      "pretrained": true,
+      "source_url": "https://download.pytorch.org/models/swin3d_t-7615ae03.pth",
+      "bundle_status": "optional_catalogued_engine; local installation/readiness not provable from source ZIP"
+    }
+  ],
+  "model_catalog": {
+    "catalog_version": "uaip-model-catalog-1.4",
+    "policy": {
+      "local_inference_only": true,
+      "cloud_api_required": false,
+      "login_bypass": false,
+      "auto_install_requires_public_url_checksum_and_compatible_license": true,
+      "repository_license_does_not_imply_checkpoint_license": true,
+      "unknown_checkpoint_license_blocks_promotion_not_class_support": true,
+      "default_detector": "libre_rtdetrv4_s_coco_with_opencv_zoo_yolox_s_fallback",
+      "onnx_runtime_cpu_required_for_primary_detector": true,
+      "drone_domain_accuracy_requires_local_labeled_evaluation": true
+    },
+    "models": [
+      {
+        "model_id": "libre_rtdetrv4_s_coco",
+        "name": "RT-DETRv4-S COCO (LibreYOLO ONNX)",
+        "family": "RT-DETRv4",
+        "role": "preferred_general_object_detection",
+        "runtime": "onnxruntime_cpu",
+        "code_license": "Apache-2.0 (RT-DETRv4 upstream)",
+        "checkpoint_license": "Apache-2.0 (LibreYOLO model bundle)",
+        "source_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+        "sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078",
+        "size_bytes": 42192126,
+        "input_contract": "RGB 640x640 stretch; float32 /255; no letterbox or mean/std normalization",
+        "output_contract": "pred_logits [1,300,80] and pred_boxes [1,300,4] normalized cxcywh; sigmoid + top-300 decode; no NMS",
+        "dataset": "COCO 2017",
+        "drone_domain_validated": false,
+        "status": "catalogued",
+        "auto_install": true,
+        "commercial_permission_note": "Checkpoint bundle Apache-2.0; underlying COCO image/data rights are separate.",
+        "fallback_model_id": "opencv_zoo_yolox_s",
+        "source_revision": "33df78ccfd11fd5109cde6100672e55eedd7fcbb",
+        "preprocessing": "Pillow BILINEAR; RGB 640x640 stretch; float32 /255; no letterbox or mean/std normalization",
+        "benchmark": {
+          "dataset": "COCO val2017 subset",
+          "images": 500,
+          "mAP50_95": 0.528,
+          "parameters_millions": 10.32,
+          "source": "LibreYOLO RT-DETR documentation; not an independent DVP/drone validation"
+        },
+        "model_card_validation": {
+          "dataset": "COCO128",
+          "mAP50_95": 0.6105,
+          "mAP50": 0.7821,
+          "source": "LibreYOLO Hugging Face model card; separate subset/methodology"
+        }
+      },
+      {
+        "model_id": "opencv_zoo_yolox_s",
+        "name": "YOLOX-S OpenCV Zoo COCO",
+        "family": "YOLOX",
+        "role": "fallback_general_object_detection",
+        "runtime": "opencv_dnn",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "Apache-2.0 (pinned OpenCV Zoo package notice; verify hash at install)",
+        "source_url": "https://huggingface.co/opencv/object_detection_yolox/resolve/main/object_detection_yolox_2022nov.onnx",
+        "status": "fallback_existing_or_bootstrap_managed",
+        "auto_install": true,
+        "sha256_source": "config/ai_model_manifest.json",
+        "provisioning_item": "yolox_s_baseline"
+      },
+      {
+        "model_id": "yolox_tiny",
+        "name": "YOLOX-Tiny",
+        "family": "YOLOX",
+        "role": "low_resource_detection",
+        "runtime": "onnx_or_opencv_dnn",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "checkpoint-specific review required",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "yolox_m_l",
+        "name": "YOLOX-M/L",
+        "family": "YOLOX",
+        "role": "higher_compute_detection",
+        "runtime": "onnx_or_pytorch",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "checkpoint-specific review required",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "yolo11",
+        "name": "YOLO11",
+        "family": "Ultralytics YOLO",
+        "role": "detection_obb_segmentation_training",
+        "runtime": "training_tools_cpu_pytorch",
+        "code_license": "AGPL-3.0",
+        "checkpoint_license": "AGPL-3.0 official YOLO11 pretrained asset",
+        "status": "provisioning_managed_agpl_candidate",
+        "auto_install": true,
+        "license_profile": "agpl_compatible",
+        "source_url": "https://github.com/ultralytics/ultralytics",
+        "provisioning_item": "yolo11n_agpl"
+      },
+      {
+        "model_id": "dfine_s",
+        "name": "D-FINE-S COCO",
+        "family": "D-FINE",
+        "role": "detection_comparison",
+        "runtime": "pytorch",
+        "code_license": "Apache-2.0 (repository; verify release)",
+        "checkpoint_license": "COCO checkpoint terms require verification",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "rt_detr_r18",
+        "name": "RT-DETR-R18",
+        "family": "RT-DETR",
+        "role": "lightweight_transformer_detection",
+        "runtime": "pytorch_or_onnx",
+        "code_license": "Apache-2.0 (repository; verify release)",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "pp_yoloe",
+        "name": "PP-YOLOE",
+        "family": "PaddleDetection",
+        "role": "alternative_detection_runtime",
+        "runtime": "paddle",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "groundingdino",
+        "name": "GroundingDINO",
+        "family": "GroundingDINO",
+        "role": "open_vocabulary_detection_review",
+        "runtime": "pytorch",
+        "code_license": "Apache-2.0 (repository)",
+        "checkpoint_license": "unverified until exact release selected",
+        "status": "catalogued_license_review",
+        "auto_install": false,
+        "installation_policy": "license_review",
+        "install_note": "Public repository code alone does not establish checkpoint provenance/license. No model weights are downloaded until a specific public checkpoint passes review."
+      },
+      {
+        "model_id": "pp_liteseg",
+        "name": "PP-LiteSeg",
+        "family": "PaddleSeg",
+        "role": "lightweight_semantic_segmentation",
+        "runtime": "paddle",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false,
+        "installation_policy": "checkpoint_review",
+        "install_note": "PaddleSeg framework may be added to the isolated Paddle runtime after a public checkpoint and inference contract are pinned."
+      },
+      {
+        "model_id": "bisenetv2",
+        "name": "BiSeNetV2",
+        "family": "Semantic Segmentation",
+        "role": "lightweight_semantic_segmentation",
+        "runtime": "pytorch",
+        "code_license": "repository-specific",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "mmsegmentation_mask2former",
+        "name": "MMSegmentation / Mask2Former",
+        "family": "MMSegmentation",
+        "role": "advanced_semantic_instance_segmentation",
+        "runtime": "pytorch",
+        "code_license": "Apache-2.0 (framework)",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false,
+        "installation_policy": "checkpoint_review",
+        "install_note": "Framework may be used in an isolated runtime; only exact model/checkpoint combinations with compatible dependency and license manifests can be installed."
+      },
+      {
+        "model_id": "sam2",
+        "name": "SAM2",
+        "family": "SAM2",
+        "role": "prompted_video_instance_segmentation",
+        "runtime": "pytorch",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "release-specific checkpoint verification required",
+        "status": "catalogued",
+        "auto_install": false,
+        "installation_policy": "platform_conditional",
+        "install_note": "Keep registered but do not install into native Windows runtime. Official upstream recommends WSL for Windows; enable a WSL-specific runtime only when present and validated."
+      },
+      {
+        "model_id": "s3d_kinetics400",
+        "name": "S3D Kinetics-400",
+        "family": "TorchVision",
+        "role": "temporal_scene_context",
+        "runtime": "pytorch",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "dataset/upstream terms review required",
+        "status": "existing_optional_suite",
+        "auto_install": false
+      },
+      {
+        "model_id": "swin3d_t",
+        "name": "Swin3D-T",
+        "family": "TorchVision",
+        "role": "advanced_temporal_context",
+        "runtime": "pytorch",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "dataset/upstream terms review required",
+        "status": "existing_optional_suite",
+        "auto_install": false
+      },
+      {
+        "model_id": "raft",
+        "name": "RAFT",
+        "family": "Optical Flow",
+        "role": "dense_optical_flow",
+        "runtime": "pytorch",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "verify official checkpoint and upstream training data",
+        "status": "catalogued",
+        "auto_install": false,
+        "installation_policy": "checkpoint_review",
+        "install_note": "Open-source implementation is catalogued; checkpoint and training-data provenance must be verified before automatic model download."
+      },
+      {
+        "model_id": "moondream_vision",
+        "name": "Moondream Vision",
+        "family": "Moondream",
+        "role": "local_vision_language_review",
+        "runtime": "ollama",
+        "code_license": "Apache-2.0 model card (verify exact tag/digest)",
+        "checkpoint_license": "verify exact pulled model digest",
+        "source_url": "ollama://moondream:latest",
+        "status": "managed_by_bootstrap",
+        "auto_install": true,
+        "provisioning_item": "ollama_moondream_vision"
+      },
+      {
+        "model_id": "paddleocr",
+        "name": "PaddleOCR / PP-OCR",
+        "family": "PaddleOCR",
+        "role": "local_ocr",
+        "runtime": "paddle",
+        "code_license": "Apache-2.0 (repository)",
+        "checkpoint_license": "model-asset-specific notice must be retained and reviewed for redistribution",
+        "status": "provisioning_managed",
+        "auto_install": true,
+        "provisioning_item": "paddle_ocr_runtime",
+        "source_url": "https://github.com/PaddlePaddle/PaddleOCR"
+      },
+      {
+        "model_id": "tesseract",
+        "name": "Tesseract OCR",
+        "family": "Tesseract",
+        "role": "ocr_fallback",
+        "runtime": "native",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "not_applicable",
+        "status": "catalogued",
+        "auto_install": false
+      },
+      {
+        "model_id": "realesrgan",
+        "name": "Real-ESRGAN",
+        "family": "Real-ESRGAN",
+        "role": "image_super_resolution_advisory",
+        "runtime": "pytorch",
+        "code_license": "BSD-3-Clause (repository)",
+        "checkpoint_license": "verify exact checkpoint",
+        "status": "catalogued",
+        "auto_install": false
+      }
+    ]
+  },
+  "dataset_catalog": [
+    {
+      "dataset_id": "coco",
+      "name": "COCO 2017 annotations (metadata only)",
+      "version": "2017",
+      "license": "Annotations: CC BY 4.0; images excluded from automatic download",
+      "status": "manual_optional",
+      "purpose": [
+        "general_detection",
+        "person",
+        "car",
+        "bus",
+        "truck",
+        "train",
+        "airplane",
+        "boat"
+      ],
+      "source_url": "https://cocodataset.org/#home",
+      "metadata": {
+        "provisioning_item": "coco_val2017_dataset",
+        "download_urls": [
+          "https://images.cocodataset.org/annotations/annotations_trainval2017.zip"
+        ],
+        "scope": "annotation_metadata_only",
+        "image_rights": "Image copyright remains with individual owners and subject to Flickr terms.",
+        "annotation_license": "CC BY 4.0",
+        "domain_note": "General objects, not aerial/drone-domain ground truth.",
+        "images_included": false,
+        "images_policy": "Image archive excluded; COCO Consortium does not own image copyrights and Flickr/image-owner terms apply.",
+        "automatic_download": false,
+        "limitation": "Annotations only; matching images are not included. Not needed for aerial/drone transport detection.",
+        "ingestion_policy": "Manual optional import only; not included in all-safe provisioning."
+      }
+    },
+    {
+      "dataset_id": "songdo_vision_2026_v2",
+      "name": "Songdo Vision v2 — 4K drone traffic vehicle detection",
+      "version": "2026-v2",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "aerial_vehicle_detection",
+        "car",
+        "bus",
+        "truck",
+        "motorcycle",
+        "small_object_detection"
+      ],
+      "source_url": "https://zenodo.org/records/21728430",
+      "metadata": {
+        "data_type": "annotated_rgb_frames",
+        "frames": 5419,
+        "resolution": "4K 3840x2160",
+        "instances": 274190,
+        "classes": [
+          "car",
+          "bus",
+          "truck",
+          "motorcycle"
+        ],
+        "formats": [
+          "COCO",
+          "YOLO",
+          "Pascal VOC"
+        ],
+        "download_size_gb": 16.1,
+        "commercial_use": "permitted_with_attribution",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Manual download and checksum/format validation; keep source split and citation.",
+        "notes": "Excellent high-altitude bird's-eye vehicle detector data. Frames, not full raw video; do not treat as temporal motion labels.",
+        "citation": "Fonod et al., Songdo Vision v2, Zenodo 10.5281/zenodo.13828407; CC BY 4.0.",
+        "download_policy": "Manual download and upload only; complete dataset exceeds 10 GB."
+      }
+    },
+    {
+      "dataset_id": "au_air_ccby4",
+      "name": "AU-AIR — Multi-modal UAV Low-Altitude Traffic Surveillance",
+      "version": "2019",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "aerial_vehicle_detection",
+        "traffic_surveillance",
+        "uav_metadata",
+        "gps_imu",
+        "vehicle_classes"
+      ],
+      "source_url": "https://bozcani.github.io/auairdataset/",
+      "metadata": {
+        "data_type": "raw_video_and_annotated_frames",
+        "video_hours": 2,
+        "labelled_frames": 32823,
+        "object_instances": 132034,
+        "classes": [
+          "car",
+          "truck",
+          "van",
+          "bus",
+          "motorcycle",
+          "bicycle",
+          "pedestrian",
+          "tricycle"
+        ],
+        "commercial_use": "permitted_with_attribution",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Manual download; preserve video/frame-level metadata and original train/test split.",
+        "notes": "Best direct match for drone traffic video, with time/GPS/IMU/attitude/altitude metadata.",
+        "download_size_gb_estimate": 2.2,
+        "download_provider": "Google Drive public author links",
+        "download_policy": "Automatic only while the complete selected package is <=10 GB; resumes partial files."
+      }
+    },
+    {
+      "dataset_id": "mobdrone_ccby",
+      "name": "MOBDrone — Drone-view Man Overboard Dataset",
+      "version": "1.0.0",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "aerial_person_detection",
+        "boat_detection",
+        "small_object_detection",
+        "rescue"
+      ],
+      "source_url": "https://zenodo.org/records/5996890",
+      "metadata": {
+        "data_type": "full_hd_video_and_annotated_frames",
+        "video_clips": 66,
+        "video_size_gb": 5.5,
+        "frames": 126170,
+        "bounding_boxes_over": 180000,
+        "image_archive_size_gb": 243,
+        "classes": [
+          "person",
+          "boat",
+          "lifebuoy",
+          "surfboard",
+          "wood"
+        ],
+        "commercial_use": "permitted_with_attribution",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Prefer the 5.5 GB video archive for temporal quality training; images archive is very large.",
+        "notes": "Drone video and frame annotations; maritime rather than road traffic.",
+        "download_provider": "Zenodo REST API",
+        "download_scope": "MOBDrone_videos.zip plus 3 COCO annotation JSON files",
+        "excluded_assets": [
+          "images.zip (243 GB)"
+        ],
+        "download_policy": "Automatic package <=10 GB; excludes the 243 GB extracted-frame image archive.",
+        "download_size_gb_estimate": 5.66
+      }
+    },
+    {
+      "dataset_id": "m3ot_ccby4",
+      "name": "M3OT — Multi-Drone Multi-Modality Vehicle Tracking",
+      "version": "2025",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "aerial_vehicle_detection",
+        "multi_object_tracking",
+        "rgb_thermal_fusion",
+        "night_traffic"
+      ],
+      "source_url": "https://figshare.com/articles/dataset/M3OT_A_Multi-Drone_Multi-Modality_dataset_for_Multi-Object_Tracking/28308887",
+      "metadata": {
+        "data_type": "annotated_rgb_ir_frame_sequences_extracted_from_8h_video",
+        "video_hours": 8,
+        "frames": 21580,
+        "paired_rgb_ir_frames": 10790,
+        "bounding_boxes": 220000,
+        "drone_altitude_m": [
+          100,
+          120
+        ],
+        "commercial_use": "permitted_with_attribution",
+        "automatic_download": "dynamic_if_under_10_gib",
+        "production_eligible": false,
+        "ingestion_policy": "Use the official Figshare record and its CC BY 4.0 dataset license; keep RGB/IR pair identity.",
+        "notes": "21,580 annotated RGB/IR frames extracted from eight hours of drone recordings; the public record is frame-based rather than a guaranteed downloadable continuous-video archive. Strong for vehicle detection/tracking and dusk/night robustness.",
+        "download_provider": "Figshare public API",
+        "download_policy": "Resolve exact file inventory and aggregate size at runtime; automatic only <=10 GB.",
+        "download_size_gb_estimate": 9.51
+      }
+    },
+    {
+      "dataset_id": "songdo_traffic_ccby4",
+      "name": "Songdo Traffic — Georeferenced Drone Vehicle Trajectories",
+      "version": "2025-v2",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "aerial_traffic_trajectories",
+        "vehicle_tracking",
+        "speed_estimation",
+        "acceleration",
+        "lane_analysis"
+      ],
+      "source_url": "https://zenodo.org/records/17924857",
+      "metadata": {
+        "data_type": "georeferenced_vehicle_trajectories",
+        "trajectory_count_approx": 700000,
+        "sampling_hz": 29.97,
+        "commercial_use": "permitted_with_attribution",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Trajectory/metadata validation only unless separate raw video rights are obtained.",
+        "notes": "Trajectory CSVs and georeferenced traffic metadata are the core record; the companion Hugging Face release lists sample videos and orthophotos. Verify the exact video-file inventory in the chosen release before treating it as a complete raw-video training set.",
+        "download_size_gb_estimate": 41.0,
+        "download_provider": "Zenodo REST API",
+        "download_scope": "Trajectory ZIPs, segmentations, license and README only; no sample videos or orthophotos by default.",
+        "download_policy": "Full 41.0 GB record is manual-only; do not download all trajectory archives automatically."
+      }
+    },
+    {
+      "dataset_id": "uavid_ncsa4",
+      "name": "UAVid — Urban UAV Semantic Segmentation",
+      "version": "2020",
+      "license": "CC BY-NC-SA 4.0",
+      "status": "catalogued_research_only",
+      "purpose": [
+        "aerial_semantic_segmentation",
+        "road_scene",
+        "building",
+        "car",
+        "vegetation"
+      ],
+      "source_url": "https://research.utwente.nl/en/datasets/uavid-dataset/",
+      "metadata": {
+        "data_type": "uav_video_sequences_and_pixel_masks",
+        "sequence_count": 42,
+        "commercial_use": "not_permitted",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Research-only sandbox; do not merge into commercial production model.",
+        "notes": "42 urban UAV sequences; annotated frames/masks are public, while original video files are provided upon request. Research-only due to NC-SA 4.0."
+      }
+    },
+    {
+      "dataset_id": "midair_ncsa4",
+      "name": "Mid-Air — Multi-modal Low-Altitude Drone Flight Dataset",
+      "version": "2019",
+      "license": "CC BY-NC-SA 4.0",
+      "status": "catalogued_research_only",
+      "purpose": [
+        "camera_motion",
+        "visual_inertial",
+        "depth",
+        "semantic_segmentation",
+        "weather_robustness"
+      ],
+      "source_url": "https://midair.ulg.ac.be/",
+      "metadata": {
+        "data_type": "synthetic_drone_flight_rgb_depth_imu_gnss",
+        "frames_over": 420000,
+        "commercial_use": "not_permitted",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Research-only; synthetic domain, keep separate from real traffic footage.",
+        "notes": "Strong source for camera motion/IMU and weather robustness, not real road-traffic appearance."
+      }
+    },
+    {
+      "dataset_id": "webuav3m_ncsa4",
+      "name": "WebUAV-3M — Large-Scale UAV Multi-Object Tracking",
+      "version": "2023",
+      "license": "CC BY-NC-SA 4.0",
+      "status": "catalogued_research_only",
+      "purpose": [
+        "aerial_multi_object_tracking",
+        "vehicle_tracking",
+        "night_tracking",
+        "motion_attributes"
+      ],
+      "source_url": "https://github.com/983632847/WebUAV-3M",
+      "metadata": {
+        "data_type": "large_scale_uav_tracking_video_and_annotations",
+        "frames_over": 3000000,
+        "commercial_use": "not_permitted",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Research-only; preserve the non-commercial share-alike license and official split.",
+        "notes": "Good for tracking diversity and motion attributes, but not cleared for commercial production training."
+      }
+    },
+    {
+      "dataset_id": "okutama_action_nc",
+      "name": "Okutama-Action — Aerial View Action Video Dataset",
+      "version": "2017",
+      "license": "CC BY-NC-SA 3.0",
+      "status": "catalogued_research_only",
+      "purpose": [
+        "aerial_action_recognition",
+        "camera_motion",
+        "temporal_context",
+        "pedestrian"
+      ],
+      "source_url": "https://okutama-action.org/",
+      "metadata": {
+        "data_type": "annotated_aerial_video_sequences",
+        "sequence_count": 43,
+        "average_sequence_minutes": 1,
+        "commercial_use": "not_permitted",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Research-only; do not include in commercial model training without separate permission.",
+        "notes": "Includes abrupt camera movement and 4K footage; useful to evaluate temporal robustness."
+      }
+    },
+    {
+      "dataset_id": "visdrone_release_rights_pending",
+      "name": "VisDrone Benchmark — Aerial Detection/Tracking",
+      "version": "2019-2021",
+      "license": "Release-specific terms; commercial rights not established",
+      "status": "manual_rights_review_required",
+      "purpose": [
+        "aerial_vehicle_detection",
+        "pedestrian_detection",
+        "single_object_tracking",
+        "multi_object_tracking",
+        "crowd_counting"
+      ],
+      "source_url": "https://aiskyeye.com/",
+      "metadata": {
+        "data_type": "aerial_images_and_video_sequences",
+        "video_clips": 288,
+        "commercial_use": "unverified_or_academic_only",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Do not import into production training until the exact release's copyright/license is confirmed with the authors.",
+        "notes": "Widely used benchmark; free download is not equivalent to commercial reuse permission.",
+        "download_size_gb_estimate": 1.79,
+        "download_provider": "Official VisDrone repository Google Drive links",
+        "download_scope": "DET trainset, valset, test-dev only",
+        "download_policy": "Research staging only; exact release license remains unconfirmed and production training stays blocked."
+      }
+    },
+    {
+      "dataset_id": "uavdt_rights_pending",
+      "name": "UAVDT — UAV Benchmark for Vehicle Detection and Tracking",
+      "version": "2018",
+      "license": "CC BY 4.0 (Zenodo record 14575517)",
+      "status": "manual_rights_review_required",
+      "purpose": [
+        "aerial_vehicle_detection",
+        "vehicle_tracking",
+        "weather_variation",
+        "altitude_variation"
+      ],
+      "source_url": "https://zenodo.org/records/14575517",
+      "metadata": {
+        "data_type": "uav_video_and_annotated_frames",
+        "video_hours_approx": 10,
+        "annotated_frames_approx": 80000,
+        "commercial_use": "CC BY 4.0 with attribution; operator review required",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Manual rights review required before training any production model.",
+        "notes": "Useful benchmark but do not classify as 100% commercially free without written license confirmation.",
+        "zenodo_record": "14575517",
+        "zenodo_record_license": "CC BY 4.0",
+        "download_size_gb": 4.0,
+        "download_provider": "Zenodo REST API",
+        "download_policy": "Downloads the 4.0 GB UAVDT.zip from the public Zenodo record; license and upstream provenance must be reviewed before training.",
+        "download_size_gb_estimate": 4.0
+      }
+    },
+    {
+      "dataset_id": "uav123_rights_pending",
+      "name": "UAV123 — UAV Single-Object Tracking Benchmark",
+      "version": "2016",
+      "license": "License terms not clearly stated on public benchmark page",
+      "status": "manual_rights_review_required",
+      "purpose": [
+        "uav_single_object_tracking",
+        "camera_motion",
+        "scale_change"
+      ],
+      "source_url": "https://www.robots.ox.ac.uk/~joao/cir/",
+      "metadata": {
+        "data_type": "uav_video_sequences",
+        "sequence_count": 123,
+        "commercial_use": "unverified",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Manual rights review required before training any production model.",
+        "notes": "Useful tracking benchmark; not a clearly licensed commercial dataset."
+      }
+    },
+    {
+      "dataset_id": "dronecrowd_research",
+      "name": "DroneCrowd — ECCV2020 UAV Crowd Counting Challenge",
+      "version": "eccv2020-challenge",
+      "license": "Benchmark/research terms; confirm exact rights before production use",
+      "status": "manual_rights_review_required",
+      "purpose": [
+        "aerial_crowd_counting",
+        "pedestrian_detection",
+        "multi_object_tracking"
+      ],
+      "source_url": "https://github.com/VisDrone/VisDrone-Dataset",
+      "metadata": {
+        "data_type": "drone_video_frames_and_head_annotations",
+        "video_clips": 112,
+        "frames": 33600,
+        "trajectories": 20800,
+        "download_size_gb": 1.03,
+        "commercial_use": "unverified",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Challenge subset download is available from the official VisDrone repository; exact data license must be confirmed before training.",
+        "download_size_gb_estimate": 1.03
+      }
+    },
+    {
+      "dataset_id": "dewil_rights_pending",
+      "name": "DEWIL — Stabilized Drone Video Dataset",
+      "version": "2024-v1",
+      "license": "CC BY 4.0 (Zenodo record 15736122)",
+      "status": "catalogued_open",
+      "purpose": [
+        "camera_motion",
+        "video_stabilization",
+        "temporal_consistency"
+      ],
+      "source_url": "https://zenodo.org/records/15736122",
+      "metadata": {
+        "data_type": "stabilized_drone_video",
+        "video_count": 14,
+        "download_size_gb": 0.483,
+        "commercial_use": "CC BY 4.0 with attribution; operator review required",
+        "automatic_download": true,
+        "production_eligible": false,
+        "ingestion_policy": "Public Zenodo archive; retain rights as permission_required until record license is reviewed.",
+        "download_size_gb_estimate": 0.483
+      }
+    },
+    {
+      "dataset_id": "dut_vtuav_rights_pending",
+      "name": "DUT-VTUAV — Visible-Thermal UAV Tracking",
+      "version": "2022",
+      "license": "License requires author/source confirmation",
+      "status": "manual_rights_review_required",
+      "purpose": [
+        "visible_thermal_tracking",
+        "multi_object_tracking",
+        "rgb_thermal_fusion"
+      ],
+      "source_url": "https://zhang-pengyu.github.io/DUT-VTUAV/",
+      "metadata": {
+        "data_type": "paired_rgb_thermal_video_sequences",
+        "sequence_count": 500,
+        "rgb_thermal_pairs_approx": 1700000,
+        "commercial_use": "unverified",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "Large multi-file Google Drive release; manual selection and rights confirmation required."
+      }
+    },
+    {
+      "dataset_id": "mini_drone_epfl_research",
+      "name": "EPFL Mini-drone Video Dataset",
+      "version": "2015",
+      "license": "EPFL research-purpose only; no commercial distribution",
+      "status": "catalogued_research_only",
+      "purpose": [
+        "parking_behavior",
+        "aerial_surveillance",
+        "privacy_roi",
+        "vehicle_activity"
+      ],
+      "source_url": "https://www.epfl.ch/labs/mmspg/downloads/mini-drone/",
+      "metadata": {
+        "data_type": "full_hd_video_and_xml_roi_annotations",
+        "video_count": 38,
+        "commercial_use": "not_permitted",
+        "automatic_download": false,
+        "production_eligible": false,
+        "ingestion_policy": "FTP access documented by EPFL; use dedicated FTP client and preserve privacy-sensitive ROI metadata."
+      }
+    },
+    {
+      "dataset_id": "songdo_traffic_sample_ccby4",
+      "name": "Songdo Traffic — one-day sample (2022-10-04)",
+      "version": "2025-v2-day-2022-10-04",
+      "license": "CC BY 4.0",
+      "status": "catalogued_open",
+      "purpose": [
+        "vehicle_trajectory",
+        "speed_acceleration_analysis",
+        "lane_mapping",
+        "traffic_flow"
+      ],
+      "source_url": "https://zenodo.org/records/17924857",
+      "metadata": {
+        "data_type": "georeferenced_vehicle_trajectories_and_orthophoto_metadata",
+        "trajectory_archive_count": 20,
+        "scope": "One day (2022-10-04), not the complete 4-day record",
+        "download_size_gb_estimate": 4.7,
+        "automatic_download": true,
+        "download_provider": "Zenodo REST API",
+        "download_policy": "One-day 20-intersection subset plus orthophotos, master frames, segmentations and license/README; exact aggregate size checked before download; maximum 10 GB."
+      }
+    }
+  ],
+  "ai_model_manifest": {
+    "manifest_version": "1.8",
+    "updated_for": "Rev135.76.8-Patch44-AutoVideoOnly",
+    "policy": {
+      "local_inference_after_install": true,
+      "paid_api_required": false,
+      "login_or_gated_model_required": false,
+      "repository_license_does_not_imply_checkpoint_or_dataset_license": true,
+      "approval_requires_code_checkpoint_dataset_and_dependency_review": true,
+      "default_detector": "libre_rtdetrv4_s_coco_onnx_with_yolox_s_fallback",
+      "detector_selection_policy": "RT-DETRv4-S ONNX CPU is the default production detector on the 16-GB CPU profile; YOLOX-S OpenCV Zoo remains a validated automatic fallback. Only one built-in neural detector is resident at a time; an explicit operator override is retained.",
+      "no_pytorch_or_torchvision_bootstrap": true,
+      "onnxruntime_required_for_baseline": true,
+      "model_download_is_public_and_ungated": true,
+      "pytorch_torchvision_optional_only": true,
+      "optional_torch_install_target": "%DVP_TORCH_SITE%",
+      "pretrained_runtime_auto_install_on_backend_start": false,
+      "pretrained_runtime_requires_login": false,
+      "pretrained_runtime_paid": false,
+      "training_reference_import_max_per_pass": 50000,
+      "training_reference_import_zero_means": "all publicly discoverable results in current pass, bounded by 50,000 application safety cap",
+      "automatic_optional_model_installation": "Only after explicit operator action or a feature consumer requests provisioning; no backend-start auto-install.",
+      "shared_visual_evidence_dag": "dvp.global-frame-evidence-dag.v2",
+      "shared_dag_ledger": "persistent_sqlite_wal_with_bounded_leases",
+      "visual_evidence_storage_budget_mb": 256,
+      "shared_detection_storage_budget_mb": 256,
+      "retired_gis_aerial_models_removed": true,
+      "model_weights_are_apache_2_0": true,
+      "drone_accuracy_claim_requires_labeled_operational_video": true,
+      "autonomous_video_only_mode": true,
+      "gps_or_flight_telemetry_required": false,
+      "operator_calibration_required_for_video_only_mode": false,
+      "operator_road_roi_required_for_video_only_mode": false,
+      "metric_outputs_require_independent_scale_validation": true,
+      "existing_models_and_features_preserved": true
+    },
+    "components": [
+      {
+        "id": "rtdetrv4_s_coco",
+        "role": "preferred_general_object_detection",
+        "repository": "https://github.com/AIMIA-PKU/RT-DETRv4",
+        "code_license": "Apache-2.0",
+        "code_license_url": "https://github.com/AIMIA-PKU/RT-DETRv4/blob/main/LICENSE",
+        "checkpoint_name": "LibreYOLO/LibreRTDETRv4s.onnx",
+        "checkpoint_license": "Apache-2.0",
+        "checkpoint_license_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s",
+        "checkpoint_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+        "checkpoint_sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078",
+        "checkpoint_size_bytes": 42192126,
+        "dataset_name": "COCO 2017",
+        "dataset_license": "COCO image rights/licenses remain separate; dataset is not bundled by this application",
+        "runtime": "ONNX Runtime CPU 1.32.0",
+        "runtime_license": "MIT",
+        "status": "implemented_bootstrap_and_shared_detector_runtime",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": "checkpoint_bundle_apache_2_0_dataset_rights_separate",
+        "notes": "COCO general-view checkpoint; not drone-domain validated. LibreYOLO reports 52.8 mAP50-95 on a 500-image COCO val2017 subset (10.32M parameters); model card separately reports COCO128 mAP50-95 0.6105. These figures are not local DVP validation. SHA-256, exact file size and actual ONNX forward pass are required; YOLOX-S remains fallback.",
+        "checkpoint_revision": "33df78ccfd11fd5109cde6100672e55eedd7fcbb",
+        "input_contract": "Pillow BILINEAR; RGB 640x640 stretch; float32 /255; no letterbox or mean/std normalization",
+        "benchmark": {
+          "dataset": "COCO val2017 subset",
+          "images": 500,
+          "mAP50_95": 0.528,
+          "parameters_millions": 10.32
+        },
+        "model_card_validation": {
+          "dataset": "COCO128",
+          "mAP50_95": 0.6105,
+          "mAP50": 0.7821
+        },
+        "download_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+        "sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078"
+      },
+      {
+        "id": "supervision_bytetrack",
+        "role": "tracking_helpers",
+        "repository": "https://github.com/roboflow/supervision",
+        "code_license": "MIT",
+        "code_license_url": "https://github.com/roboflow/supervision/blob/develop/LICENSE.md",
+        "checkpoint_name": null,
+        "checkpoint_license": "not_applicable_to_library",
+        "dataset_name": null,
+        "status": "used_in_existing_pipeline",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": true,
+        "notes": "Detector and checkpoint licenses are recorded separately."
+      },
+      {
+        "id": "opentimelineio",
+        "role": "editorial_timeline_interchange",
+        "repository": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
+        "code_license": "Apache-2.0",
+        "code_license_url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
+        "checkpoint_name": null,
+        "checkpoint_license": "not_applicable",
+        "dataset_name": null,
+        "status": "otio_schema_sidecar_export_implemented_no_runtime_dependency",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": true,
+        "notes": "Rev56 serializes the documented OTIO interchange structure; it does not install the OTIO Python package."
+      },
+      {
+        "id": "pyscenedetect",
+        "role": "scene_detection_candidate",
+        "repository": "https://github.com/Breakthrough/PySceneDetect",
+        "code_license": "BSD-3-Clause",
+        "code_license_url": "https://github.com/Breakthrough/PySceneDetect/blob/main/LICENSE",
+        "checkpoint_name": null,
+        "checkpoint_license": "not_applicable",
+        "dataset_name": null,
+        "status": "not_installed_or_integrated_in_rev82",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": true,
+        "notes": "Repository code license verified; dependency binary/ffmpeg distribution separately audited."
+      },
+      {
+        "id": "sam2",
+        "role": "temporal_segmentation_candidate",
+        "repository": "https://github.com/facebookresearch/sam2",
+        "code_license": "Apache-2.0",
+        "code_license_url": "https://github.com/facebookresearch/sam2",
+        "checkpoint_name": "release-specific checkpoint required",
+        "checkpoint_license": "Apache-2.0 per official repository statement; verify exact file/release",
+        "dataset_name": "SA-V and other official training data",
+        "dataset_license": "separate dataset terms review required",
+        "status": "not_installed_or_integrated_in_rev82",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Do not enable optional third-party post-processing without its own license review."
+      },
+      {
+        "id": "grounding_dino",
+        "role": "text_conditioned_object_proposals_candidate",
+        "repository": "https://github.com/IDEA-Research/GroundingDINO",
+        "code_license": "Apache-2.0",
+        "code_license_url": "https://github.com/IDEA-Research/GroundingDINO",
+        "checkpoint_name": "release-specific checkpoint required",
+        "checkpoint_license": "unverified_for_selected_checkpoint",
+        "dataset_name": "official pretraining datasets",
+        "dataset_license": "separate dataset terms review required",
+        "status": "not_installed_or_integrated_in_rev82",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Repository code license does not settle the checkpoint license."
+      },
+      {
+        "id": "ffmpeg",
+        "role": "video_decode_encode_render",
+        "repository": "https://github.com/FFmpeg/FFmpeg",
+        "code_license": "LGPL-2.1-or-later-default; GPL when GPL components enabled",
+        "code_license_url": "https://ffmpeg.org/legal.html",
+        "checkpoint_name": null,
+        "checkpoint_license": "not_applicable",
+        "dataset_name": null,
+        "dataset_license": "not_applicable",
+        "status": "binary_build_flags_must_be_audited_per_machine_or_package",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Check ffmpeg -version, -buildconf, external libraries and encoder licenses before redistributing."
+      },
+      {
+        "id": "opencv_zoo_yolox_s_coco",
+        "role": "default_object_detection",
+        "repository": "https://github.com/opencv/opencv_zoo",
+        "model_url": "https://huggingface.co/opencv/object_detection_yolox/resolve/main/object_detection_yolox_2022nov.onnx",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "Apache-2.0 per pinned OpenCV Zoo package notice",
+        "status": "automatic_public_download_sha256_and_opencv_forward_self_test",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": true,
+        "notes": "COCO generic detector, not drone-specialized. Startup bootstrap verifies SHA-256 and DNN forward pass."
+      },
+      {
+        "id": "s3d_kinetics400",
+        "role": "temporal_video_context_advisory",
+        "repository": "https://github.com/pytorch/vision",
+        "model_url": "https://download.pytorch.org/models/s3d-d76dad2f.pth",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "TorchVision official checkpoint; training-data/upstream terms require separate review",
+        "status": "automatic_torch_runtime_bootstrap_and_lazy_pretrained_load_when_available",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Advisory action/context classifier only; never overrides hard quality gates."
+      },
+      {
+        "id": "swin3d_t_kinetics400",
+        "role": "optional_high_compute_temporal_context",
+        "repository": "https://github.com/pytorch/vision",
+        "model_url": "https://download.pytorch.org/models/swin3d_t-7615ae03.pth",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "TorchVision official checkpoint; training-data/upstream terms require separate review",
+        "status": "optional_cuda_runtime_auto_selection",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Higher compute than S3D; not a hard gate and not required for CPU baseline."
+      },
+      {
+        "id": "pytorch_torchvision_cpu_runtime",
+        "role": "local_pretrained_inference_runtime",
+        "repository": "https://github.com/pytorch/pytorch; https://github.com/pytorch/vision",
+        "code_license": "BSD-3-Clause",
+        "status": "automatic_cpu_runtime_bootstrap_in_isolated_localappdata_cache",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": true,
+        "notes": "Matched Torch/TorchVision CPU runtime is installed automatically by the isolated bootstrap; actual model readiness still requires successful import and self-test."
+      },
+      {
+        "id": "mobilenet_v3_small_imagenet1k",
+        "role": "visual_scene_and_embedding_advisory",
+        "repository": "https://github.com/pytorch/vision",
+        "code_license": "BSD-3-Clause",
+        "checkpoint_license": "Official TorchVision ImageNet-1K checkpoint; dataset terms require separate review",
+        "status": "automatic_pretrained_runtime_bootstrap_and_lazy_load_when_available",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Advisory classifier/visual encoder; it does not replace object detection and does not independently approve a cut."
+      },
+      {
+        "id": "ollama_local_vision",
+        "role": "optional_local_semantic_vision",
+        "repository": "https://github.com/ollama/ollama",
+        "code_license": "MIT",
+        "status": "optional_loopback_autodiscovery_no_silent_model_pull",
+        "requires_login": false,
+        "requires_api_key": false,
+        "offline_after_download": true,
+        "approved_for_commercial_use": false,
+        "notes": "Only an already installed local Ollama endpoint/model is discovered; no model is silently pulled. User must select an appropriate local model and verify its terms."
+      }
+    ],
+    "models": [
+      {
+        "id": "libre_rtdetrv4_s_coco",
+        "name": "RT-DETRv4-S COCO",
+        "family": "RT-DETRv4",
+        "task": "object_detection",
+        "role": "hardware_profile_alternate_general_object_detector",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "Apache-2.0",
+        "requires_login": false,
+        "requires_api_key": false,
+        "requires_pytorch": false,
+        "requires_onnxruntime": true,
+        "checkpoint_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+        "checkpoint_revision": "33df78ccfd11fd5109cde6100672e55eedd7fcbb",
+        "checkpoint_sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078",
+        "checkpoint_size_bytes": 42192126,
+        "drone_domain_validated": false,
+        "auto_install": true,
+        "fallback": "opencv_zoo_yolox_s_coco_opencv_dnn",
+        "download_url": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s/resolve/33df78ccfd11fd5109cde6100672e55eedd7fcbb/LibreRTDETRv4s.onnx",
+        "sha256": "92a1acc12c7e137a38e22d4895436ac0b628859fb408288e5cfa60fadf978078"
+      },
+      {
+        "id": "nanodet_plus_coco_opencv_dnn",
+        "name": "NanoDet-Plus COCO (OpenCV DNN CPU)",
+        "role": "optional_legacy_object_detector",
+        "repository": "https://github.com/opencv/opencv_zoo",
+        "download_url": "https://huggingface.co/opencv/object_detection_nanodet/resolve/main/object_detection_nanodet_2022nov.onnx",
+        "mirror_url": "https://huggingface.co/opencv/opencv_zoo/resolve/main/models/object_detection_nanodet/object_detection_nanodet_2022nov.onnx",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "Apache-2.0 per OpenCV Zoo model manifest",
+        "dataset_name": "MS COCO",
+        "requires_login": false,
+        "requires_api_key": false,
+        "gated_download": false,
+        "offline_after_download": true,
+        "runtime": "OpenCV DNN CPU",
+        "requires_pytorch": false,
+        "requires_torchvision": false,
+        "requires_onnxruntime": false,
+        "size_bytes": 3800954,
+        "sha256": "4b82da9944b88577175ee23a459dce2e26e6e4be573def65b1055dc2d9720186",
+        "status": "optional_diagnostic_only_disabled_by_default",
+        "commercial_permission_status": "Apache-2.0 model/code; COCO dataset terms remain separate; confirm product distribution obligations",
+        "notes": "Optional diagnostic detector. Automatic installation is disabled by default because the current public ONNX export may expose incompatible class/regression head dimensions (2704 versus 1690). General COCO model, not drone-trained."
+      },
+      {
+        "id": "opencv_zoo_yolox_s_coco_opencv_dnn",
+        "name": "YOLOX-S COCO (OpenCV Zoo ONNX, OpenCV DNN CPU)",
+        "role": "default_general_object_detector",
+        "repository": "https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox",
+        "download_url": "https://huggingface.co/opencv/object_detection_yolox/resolve/main/object_detection_yolox_2022nov.onnx",
+        "code_license": "Apache-2.0",
+        "checkpoint_license": "Apache-2.0 per OpenCV Zoo object_detection_yolox directory LICENSE",
+        "dataset_name": "COCO 2017",
+        "requires_login": false,
+        "requires_api_key": false,
+        "gated_download": false,
+        "offline_after_download": true,
+        "runtime": "OpenCV DNN CPU",
+        "requires_pytorch": false,
+        "requires_torchvision": false,
+        "requires_onnxruntime": false,
+        "size_display": "35.9 MB",
+        "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+        "status": "default_public_download_sha256_and_forward_test",
+        "commercial_permission_status": "Apache-2.0 model bundle; COCO dataset terms and product distribution obligations remain separate",
+        "notes": "General COCO model, not drone-specific. OpenCV Zoo reports COCO 2017 AP 0.405 (AP50 0.593); small-object AP 0.232. Tile inference is enabled to improve aerial small-object visibility, but no drone-specific accuracy claim is made."
+      }
+    ],
+    "optional_pretrained_engines": [
+      {
+        "id": "mobilenet_v3_small_imagenet1k",
+        "role": "visual_embeddings_and_generic_scene_labels",
+        "runtime": "PyTorch/TorchVision CPU",
+        "auto_install": "automatic_on_backend_start",
+        "requires_login": false,
+        "requires_api_key": false,
+        "drone_specific": false,
+        "auto_rejection": false,
+        "paid_api_required": false
+      },
+      {
+        "id": "s3d_kinetics400",
+        "role": "generic_temporal_action_context",
+        "runtime": "PyTorch/TorchVision CPU",
+        "auto_install": "automatic_on_backend_start",
+        "requires_login": false,
+        "requires_api_key": false,
+        "drone_specific": false,
+        "auto_rejection": false,
+        "paid_api_required": false
+      },
+      {
+        "id": "ollama_moondream_vision",
+        "role": "local_semantic_frame_review",
+        "runtime": "Ollama loopback",
+        "model_size_mb_approx": 1700,
+        "requires_login": false,
+        "requires_api_key": false,
+        "auto_download": false,
+        "privacy": "loopback_only"
+      },
+      {
+        "id": "opencv_lighting_aware_preprocessing",
+        "role": "frame_luminance_assessment_gamma_and_clahe_for_detector_input",
+        "runtime": "OpenCV CPU",
+        "auto_install": "already_available_with_opencv",
+        "requires_login": false,
+        "requires_api_key": false,
+        "drone_specific": false,
+        "source_media_modified": false,
+        "notes": "Heuristic day/dusk/night/very-dark/overexposure/low-contrast labels; not a weather classifier and cannot recover detail absent from sensor."
+      }
+    ],
+    "updated_for_recovery_revision": "135.71.0"
+  },
+  "training_workflows": {
+    "rtdetrv4_s_finetuning": {
+      "workflow_id": "rtdetrv4_s_finetune",
+      "task": "aerial_and_general_object_detection",
+      "base_model": "RT-DETRv4-S",
+      "pretrained_initialization": {
+        "checkpoint_name_used_by_trainer": "LibreRTDETRv4s.pt",
+        "loader": "LibreYOLO('LibreRTDETRv4s.pt')",
+        "pretrained": true,
+        "checkpoint_source": "https://huggingface.co/LibreYOLO/LibreRTDETRv4s",
+        "note": "Trainer initializes from the public pretrained RT-DETRv4-S checkpoint, then fine-tunes on the versioned local dataset."
+      },
+      "framework": "LibreYOLO 1.6.0",
+      "runtime": {
+        "python": "3.11 or 3.12 isolated virtual environment",
+        "pytorch": "2.5.1+cu121",
+        "torchvision": "0.20.1+cu121",
+        "device_requirement": "NVIDIA CUDA GPU required for training",
+        "inference_runtime": "ONNX Runtime CPU is used for exported model self-test/production inference path"
+      },
+      "defaults": {
+        "epochs": 58,
+        "batch_size": 2,
+        "workers": 2,
+        "image_size": 640
+      },
+      "accepted_limits": {
+        "epochs": {
+          "min": 5,
+          "max": 300
+        },
+        "batch_size": {
+          "min": 1,
+          "max": 8
+        },
+        "workers": {
+          "min": 0,
+          "max": 8
+        }
+      },
+      "dataset_requirements": {
+        "input": "immutable dataset version exported by AI Studio",
+        "format": [
+          "COCO",
+          "YOLO"
+        ],
+        "split": "train/validation/test by independent source-video groups",
+        "minimum_independent_source_video_groups": 3,
+        "test_split_used_for_training": false
+      },
+      "outputs": [
+        "best.pt candidate checkpoint",
+        "ONNX candidate when export and output contract validate",
+        "training status/metrics JSON"
+      ],
+      "promotion_policy": "candidate_only_until_independent_drone_evaluation_regression_gate_and_production_ONNX_decoder_contract_pass",
+      "source_script": "training/rtdetrv4/train_local.py"
+    },
+    "yolox_s_finetuning": {
+      "workflow_id": "yolox_s_finetune",
+      "task": "object_detection_fallback_candidate",
+      "base_model": "YOLOX-S",
+      "pretrained_initialization": {
+        "checkpoint_name": "yolox_s.pth",
+        "download_url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.pth",
+        "pretrained": true,
+        "note": "The training script downloads and initializes from the pretrained YOLOX-S checkpoint when it is not already cached."
+      },
+      "framework": "YOLOX 0.3.0",
+      "runtime": {
+        "python": "3.11 or 3.12 isolated virtual environment",
+        "pytorch": "2.5.1+cu118",
+        "torchvision": "0.20.1+cu118",
+        "device_requirement": "NVIDIA CUDA GPU required for fine-tuning"
+      },
+      "defaults": {
+        "epochs": 30,
+        "batch_size": 4,
+        "workers": 2
+      },
+      "dataset_requirements": {
+        "input": "versioned COCO dataset package",
+        "requires_training_ready_manifest": true,
+        "evaluation_split": "test2017",
+        "independent_source_video_groups": true
+      },
+      "outputs": [
+        "best or latest .pth candidate checkpoint",
+        "ONNX candidate",
+        "metrics.json"
+      ],
+      "promotion_policy": "promotion_is_gated_by_independent_test_metrics_and_baseline_regression; no blind replacement of primary RT-DETRv4-S",
+      "source_script": "training/yolox/train_local.py"
+    },
+    "temporal_shot_quality_finetuning": {
+      "workflow_id": "shot_quality_temporal_finetune",
+      "task": "temporal_video_shot_quality_classification",
+      "base_backbone": "MobileNetV3-Small",
+      "pretrained_initialization": {
+        "weights": "MobileNet_V3_Small_Weights.DEFAULT (ImageNet-1K)",
+        "pretrained": true,
+        "usage": "pretrained image backbone is loaded; selected backbone blocks and temporal head are fine-tuned on locally labelled good/bad video sources"
+      },
+      "architectures": [
+        "cnn_gru",
+        "lrcn_lstm",
+        "convlstm",
+        "cnn3d_gru",
+        "cnn_transformer"
+      ],
+      "default_architecture": "cnn_gru",
+      "classes": [
+        "bad",
+        "good"
+      ],
+      "input": {
+        "layout": "B,T,C,H,W",
+        "sequence_length_default": 8,
+        "image_size": 224
+      },
+      "defaults": {
+        "epochs": 20,
+        "batch_size": 2,
+        "device": "auto",
+        "seed": 42
+      },
+      "dataset_requirements": {
+        "source_unit": "independent video source",
+        "labels": [
+          "good",
+          "bad"
+        ],
+        "photo_examples_used_for_temporal_training": false,
+        "split": "source-video-level train/validation split"
+      },
+      "outputs": [
+        "shot_quality_temporal.onnx",
+        "shot_quality_temporal.meta.json",
+        "shot_quality_temporal_checkpoint.pt"
+      ],
+      "auto_cut_gate": {
+        "minimum_validation_sources_per_class": 5,
+        "precision_good_min": 0.85,
+        "recall_good_min": 0.7,
+        "f1_good_min": 0.78
+      },
+      "promotion_policy": "model remains advisory/review-only until validation gate is satisfied; no random untrained temporal head is treated as production evidence",
+      "source_script": "training/shot_quality/train_export.py"
+    }
+  },
+  "dataset_export_interfaces": [
+    {
+      "api": "GET /api/training/datasets/versions/{version_id}/export",
+      "format": "ZIP containing manifest.json, COCO annotations and YOLO labels",
+      "purpose": "export actual immutable AI Studio annotation dataset snapshot",
+      "split_policy": "keep frames from one source video within one split; train/validation/test are group-separated"
+    },
+    {
+      "api": "GET /api/training/export",
+      "format": "JSONL",
+      "purpose": "export labelled visual location/area reference bank",
+      "limitation": "positive location/area references and visual features; not detector bounding boxes and does not modify neural model weights"
+    }
+  ],
+  "training_governance": {
+    "dataset_versioning": "immutable snapshot; retain source, labels, classes, split and checksum",
+    "split_unit": "independent source video/session groups; do not randomly split adjacent frames from the same source video",
+    "evaluation": "held-out test split, metrics per class and regression comparison against baseline",
+    "model_promotion": "do not replace production model automatically without required independent drone-domain validation and model/runtime contract checks",
+    "license_review": "review code, exact checkpoint, dataset and dependencies separately; model repository license does not establish dataset/image rights",
+    "resource_guard": "production workloads take priority; CUDA fine-tuning is isolated and requires available NVIDIA GPU; resource admission can defer optional training/runtime setup"
+  },
+  "source_files": [
+    {
+      "path_in_project": "backend/app/core/uaip/model_catalog.json",
+      "size_bytes": 10905,
+      "sha256": "dbbc5353f63c7cbb3f2c0e979c6b9964a0bb32777afcbd14654d341f72f2a665"
+    },
+    {
+      "path_in_project": "backend/app/core/uaip/dataset_catalog.json",
+      "size_bytes": 19476,
+      "sha256": "2a90eb1b15f31bd555190dfe4e1835b0f75142492b8c54a5770dd1c0396cf726"
+    },
+    {
+      "path_in_project": "config/ai_model_manifest.json",
+      "size_bytes": 18770,
+      "sha256": "db8dc8dcd96388daaa0fb3fa29247776c68e484d5ddb711722975ede90fa516f"
+    },
+    {
+      "path_in_project": "docs/AI_STUDIO_TRAINING_GUIDE.md",
+      "size_bytes": 11037,
+      "sha256": "41ca6b6cdb9d95cd265a4dccbe666840e989b714f3f8de874e2a2e88944c75a1"
+    },
+    {
+      "path_in_project": "backend/app/services/pretrained_visual_suite.py",
+      "size_bytes": 41279,
+      "sha256": "6bb1fba8acd3581176a5e86bafcf00e99de80f96feeacb0f9101fb744766b621"
+    },
+    {
+      "path_in_project": "training/rtdetrv4/train_local.py",
+      "size_bytes": 11382,
+      "sha256": "e6c49d4b0c1650c98238ac078a1795c158eb89a7340375f19aa07b5bd7944599"
+    },
+    {
+      "path_in_project": "training/yolox/train_local.py",
+      "size_bytes": 11329,
+      "sha256": "4e3d502a96ac59f1ae6be583463ccd2f34882f8b8d117d0522c95b0e7ecf59d0"
+    },
+    {
+      "path_in_project": "training/shot_quality/train_export.py",
+      "size_bytes": 22612,
+      "sha256": "63ace78422f2937489066794563715368b48808f321c7d4a6192e18d58b463c0"
+    },
+    {
+      "path_in_project": "backend/app/api/routes_training.py",
+      "size_bytes": 208169,
+      "sha256": "3118d6b7df49d0aaad140c9b66ddb4871a64a6d8f4a2eaf23e4acdfe737acf17"
+    }
+  ]
+}

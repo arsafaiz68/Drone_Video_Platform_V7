@@ -15,12 +15,18 @@ async function getJson(url) {
 async function status() {
   const el = $("status");
   try {
-    const [core, dl] = await Promise.all([getJson("/api/health"), getJson("/api/downloader/health").catch(() => null)]);
+    const [core, dl, db] = await Promise.all([
+      getJson("/api/health"),
+      getJson("/api/downloader/health").catch(() => null),
+      getJson("/api/downloader/livedb/status").catch(() => null),
+    ]);
     const parts = [
       "Backend aktif",
       core.ffmpeg ? "FFmpeg ✓" : "FFmpeg ✗",
       core.mode === "cuda" ? "GPU (CUDA)" : "CPU",
       dl && dl.yt_dlp_version ? `yt-dlp ${dl.yt_dlp_version}` : "yt-dlp ✗",
+      // Koneksi database diatur lewat .env (rahasia) — di sini hanya status
+      db && db.state === "connected" ? "Database ✓" : "Database ✗",
     ];
     el.innerHTML = `<span class="dot ok"></span>${esc(parts.join(" · "))}`;
   } catch {

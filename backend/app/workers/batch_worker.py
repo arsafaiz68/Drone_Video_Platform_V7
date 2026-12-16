@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ..core.logging_setup import get_logger
 from ..core.templates_config import get_template, resolve_route
 from ..database import db
-from ..services import ai_service, batch_service, hardware_service, video_service
+from ..services import ai_service, batch_service, hardware_service, point_config_service, video_service
 
 log = get_logger("worker")
 
@@ -103,7 +103,8 @@ def process_item(item_id: int) -> None:
         inp = ai_service.AnalysisInput(
             video_id=video["id"], path=video["path"], duration=float(video["duration"]), template=tmpl,
             route=route, trip_mode=batch["trip_mode"], point_mapping=video.get("point_mapping"),
-            direction_override=video.get("direction_override"), settings=db.get_settings())
+            direction_override=video.get("direction_override"), settings=db.get_settings(),
+            point_classifier=point_config_service.load_active_classifier(tcode))
         result = ai_service.analyze_video(inp, detector, progress, cancel.is_set)
         if cancel.is_set():
             raise InterruptedError("Dibatalkan")

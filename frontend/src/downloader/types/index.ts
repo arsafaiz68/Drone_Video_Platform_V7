@@ -130,9 +130,27 @@ export interface Batch {
   report_date: string | null;
   note: string | null;
   cancel_requested: boolean;
+  /** Batch Drone Video Trimmer yang dibuat otomatis setelah unduhan selesai (bila diaktifkan). */
+  auto_trimmer?: AutoTrimmerInfo | null;
   status: BatchStatus;
   summary: BatchSummaryData;
   jobs?: Job[];
+}
+
+export interface AutoTrimmerBatch {
+  id: number;
+  name: string;
+  project_name: string;
+  videos: number;
+  started: boolean;
+  final_duration: number;
+}
+
+export interface AutoTrimmerInfo {
+  job_ids?: string[];
+  batches?: AutoTrimmerBatch[];
+  error?: string | null;
+  updated_at?: string;
 }
 
 export interface DownloadOptions {

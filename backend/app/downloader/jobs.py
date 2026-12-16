@@ -103,6 +103,8 @@ class Batch:
     report_date: str | None = None
     note: str | None = None
     cancel_requested: bool = False
+    # hasil pembuatan batch Trimmer otomatis: {"job_ids": [...], "batches": [...], "error": str|None}
+    auto_trimmer: dict | None = None
 
     def summary(self) -> dict:
         count = lambda st: sum(1 for j in self.jobs if j.status == st)  # noqa: E731
@@ -144,6 +146,7 @@ class Batch:
             "report_date": self.report_date,
             "note": self.note,
             "cancel_requested": self.cancel_requested,
+            "auto_trimmer": self.auto_trimmer,
             "status": self.status,
             "summary": self.summary(),
         }
@@ -164,10 +167,14 @@ class Batch:
             report_date=d.get("report_date"),
             note=d.get("note"),
             cancel_requested=d.get("cancel_requested", False),
+            auto_trimmer=d.get("auto_trimmer"),
         )
 
 
 Notifier = Callable[[str, dict], Awaitable[None]]
+# (snapshot batch, id job baru yang berhasil) -> hasil (dict) atau None bila fitur nonaktif.
+# Dipanggil di thread terpisah setelah semua pekerjaan batch selesai.
+FinishedHook = Callable[[dict, list[str]], "dict | None"]
 
 
 class BatchError(Exception):
@@ -214,6 +221,8 @@ class BatchManager:
         self.retry_base_delay = retry_base_delay
         self.max_parallel = max_parallel
         self.notifier = notifier
+        self.on_finished: FinishedHook | None = None
+        self._auto_busy: set[str] = set()
         self.batches: dict[str, Batch] = {}
         self._cancel_events: dict[str, threading.Event] = {}
         self._tasks: dict[str, set[asyncio.Task]] = {}
@@ -293,6 +302,38 @@ class BatchManager:
         await self._notify(batch, job)
         if batch.summary()["finished"]:
             self._cleanup_staging(batch)
+            await self._run_finished_hook(batch)
+
+    async def _run_finished_hook(self, batch: Batch) -> None:
+        """Teruskan video yang baru berhasil diunduh ke hook (mis. batch Trimmer otomatis), sekali per job."""
+        hook = self.on_finished
+        if hook is None or batch.cancel_requested or batch.id in self._auto_busy:
+            return
+        done = set((batch.auto_trimmer or {}).get("job_ids") or [])
+        fresh = [j.id for j in batch.jobs
+                 if j.status in (JobStatus.SUCCESS, JobStatus.SKIPPED) and j.output_path and j.id not in done]
+        if not fresh:
+            return
+        self._auto_busy.add(batch.id)
+        try:
+            result = await asyncio.to_thread(hook, batch.to_dict(), fresh)
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Batch %s: batch Trimmer otomatis gagal dibuat: %s", batch.id, exc)
+            result, error = {}, str(exc)
+        finally:
+            self._auto_busy.discard(batch.id)
+        if result is None:  # fitur nonaktif
+            return
+        info = dict(batch.auto_trimmer or {})
+        if error is None:
+            info["job_ids"] = sorted(done | set(fresh))
+            info["batches"] = (info.get("batches") or []) + (result.get("batches") or [])
+        info["error"] = error
+        info["updated_at"] = _now()
+        batch.auto_trimmer = info
+        self.save(batch)
+        await self._notify(batch, kind="batch")
 
     def _progress_threadsafe(self, batch: Batch, job: Job, force: bool = False) -> None:
         now = time.monotonic()

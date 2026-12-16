@@ -26,7 +26,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterator, Protocol
 
-from .config import DbConfig
+from pathlib import Path
+
+from .config import DbConfig, save_config
 
 log = logging.getLogger("app.downloader.livedb")
 
@@ -242,8 +244,9 @@ def rows_as_dicts(con: Connection, rows: list[list[Any]] | None) -> list[dict]:
 class DbConnectionManager:
     """Status koneksi (Connected / Disconnected / Error) + akses query read-only."""
 
-    def __init__(self, config: DbConfig, connector: Connector | None = None):
+    def __init__(self, config: DbConfig, connector: Connector | None = None, store_path: Path | None = None):
         self.config = config
+        self.store_path = store_path  # simpan pengaturan non-rahasia (tanpa password) bila diisi
         self._connector: Connector = connector or pg8000_connect
         self._pool: ReadOnlyPool | None = None
         self._lock = threading.RLock()
@@ -322,6 +325,7 @@ class DbConnectionManager:
             self.state, self.message, self.error_kind = "connected", None, None
             self.server_version = _short_version(version)
             self.connected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            save_config(cfg, self.store_path)
             log.info("Terhubung ke DB Strategi %s:%s/%s (read-only)", cfg.host, cfg.port, cfg.database)
             return self.status()
 
@@ -338,7 +342,19 @@ class DbConnectionManager:
                 self._close_pool()
                 self.state, self.message = "disconnected", "Konfigurasi diubah — klik Connect untuk menyambung ulang."
             self.config = cfg
+            save_config(cfg, self.store_path)
             return self.status()
+
+    def auto_connect(self) -> bool:
+        """Sambungkan otomatis saat aplikasi mulai bila pengaturan lengkap (termasuk password)."""
+        cfg = self.config
+        if cfg.validate() or not cfg.password or self.state == "connected":
+            return False
+        try:
+            self.connect(cfg)
+            return True
+        except DbError:
+            return False
 
     def _close_pool(self) -> None:
         if self._pool is not None:

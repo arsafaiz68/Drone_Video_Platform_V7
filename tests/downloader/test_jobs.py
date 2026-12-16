@@ -146,6 +146,43 @@ def test_retry_failed_jobs(tmp_dirs):
     assert len(list(out.glob("*.mp4"))) == 6
 
 
+def test_finished_hook_receives_each_successful_job_once(tmp_dirs):
+    out, _ = tmp_dirs
+    dl = FakeDownloader({"MwXlB-RPNXY": "fail"})
+    m = make_manager(tmp_dirs, dl)
+    calls = []
+
+    def hook(batch, job_ids):
+        calls.append((batch["id"], sorted(job_ids)))
+        return {"batches": [{"id": len(calls), "videos": len(job_ids)}]}
+
+    m.on_finished = hook
+
+    async def go():
+        b = m.create_batch(entries(), output_dir=str(out))
+        m.start(b)
+        await m.wait(b.id)
+        assert len(calls) == 1 and len(calls[0][1]) == 5
+        dl.behaviors.clear()
+        await m.retry(b.id)
+        await m.wait(b.id)
+        return b
+
+    b = asyncio.run(go())
+    assert len(calls) == 2 and len(calls[1][1]) == 1          # hanya video hasil ulang
+    assert not set(calls[0][1]) & set(calls[1][1])
+    assert len(b.auto_trimmer["job_ids"]) == 6 and len(b.auto_trimmer["batches"]) == 2
+    assert b.to_dict()["auto_trimmer"]["error"] is None
+
+
+def test_finished_hook_disabled(tmp_dirs):
+    out, _ = tmp_dirs
+    m = make_manager(tmp_dirs, FakeDownloader())
+    m.on_finished = lambda batch, ids: None                   # fitur nonaktif
+    b = run_batch(m, out, entries()[:2])
+    assert b.auto_trimmer is None
+
+
 def test_history_persisted_and_interrupted_jobs_marked(tmp_dirs):
     out, _ = tmp_dirs
     m = make_manager(tmp_dirs, FakeDownloader())

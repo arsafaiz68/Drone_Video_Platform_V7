@@ -147,7 +147,15 @@ class DownloaderModule:
                  livedb: DbConnectionManager | None = None, prober: Prober | None = None):
         self.settings = settings = settings or default_settings
         # Koneksi read-only ke database Strategi (mst_live_streaming) — bawaan dari .env
-        self.livedb = livedb or DbConnectionManager(config_from_env())
+        # Pengaturan (termasuk password) HANYA dari .env — tidak bisa diubah/dilihat dari browser
+        if livedb is None:
+            livedb = DbConnectionManager(config_from_env())
+            self._auto_connect = True
+            self._config_loader = config_from_env
+        else:
+            self._auto_connect = False
+            self._config_loader = None
+        self.livedb = livedb
         self._prober = prober
         settings.ensure_dirs()
         # asal (origin) frontend platform selalu diizinkan, termasuk port 8000 (build produksi)
@@ -167,6 +175,9 @@ class DownloaderModule:
         log.info("Modul downloader siap. %d batch riwayat dimuat. Data: %s", n, self.settings.data_dir)
         if not find_ffmpeg(self.settings.ffmpeg_location):
             log.warning("FFmpeg tidak ditemukan — penggabungan audio/video unduhan akan gagal.")
+        if self._auto_connect:
+            import threading
+            threading.Thread(target=self.livedb.auto_connect, name="livedb-autoconnect", daemon=True).start()
 
     # ------------------------------------------------------------ router
     def _build_router(self) -> APIRouter:
@@ -350,7 +361,7 @@ class DownloaderModule:
                 await ws_manager.disconnect(batch_id, websocket)
 
         # ------------------------------------------------------------ database live streaming
-        r.include_router(build_livedb_router(self.livedb, self._prober))
+        r.include_router(build_livedb_router(self.livedb, self._prober, self._config_loader))
         return r
 
 

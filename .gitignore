@@ -5,6 +5,9 @@ __pycache__/
 backend/.venv/
 backend/.deps_installed
 backend/.env
+.env
+*.env
+!*.env.example
 
 # Node / build
 frontend/node_modules/
@@ -22,6 +25,7 @@ data/models/*.onnx
 data/models/dataset/
 data/downloader/logs/
 data/downloader/history/*
+data/downloader/livedb.json
 !data/**/.gitkeep
 
 # FFmpeg lokal & aset uji

@@ -44,6 +44,7 @@ zona waktu, cuaca, kondisi lalin, rekayasa lalin, URL). Trimmer membaca informas
 
 | Cara memasukkan video ke Trimmer | Sumber informasi |
 |---|---|
+| **Otomatis** saat batch unduhan selesai (aktifkan di Trimmer → **Pengaturan → Otomatis setelah unduhan selesai**; durasi, mode perjalanan & proses bersamaan mengikuti *Default batch*) | riwayat batch Downloader |
 | Tombol **“Proses di Trimmer”** di ringkasan batch Downloader | riwayat batch Downloader |
 | **Batch Processing → Batch dari hasil unduhan** | riwayat batch Downloader atau folder |
 | **Detail batch → Impor dari Downloader** | riwayat batch Downloader atau folder |

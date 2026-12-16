@@ -26,9 +26,11 @@ atau semua) lewat engine batch yt-dlp + FFmpeg yang sama dengan mode Laporan Wha
 
 ## 2. Pemakaian
 
-1. **Koneksi Database** — form terisi dari `.env`, bisa diubah langsung. *Test Connection* mencoba koneksi
-   tanpa mengubah status; *Connect* membuka pool koneksi; *Disconnect* menutupnya. Password yang dikosongkan
-   berarti memakai password tersimpan. Perubahan dari UI hanya disimpan di memori (tidak ditulis ke disk).
+1. **Koneksi Database** — diatur **hanya** lewat `backend\.env` (lihat bagian Pemasangan) karena memuat
+   password rahasia. Tidak ada form pengaturan di UI dan password tidak pernah dikirim ke browser.
+   Koneksi tersambung otomatis saat aplikasi dibuka; `.env` dibaca ulang setiap *Sambungkan ulang*, jadi
+   perubahan `.env` tidak perlu restart. Halaman utama hanya menampilkan status (*Database ✓/✗*), dan di
+   Downloader tampil status koneksi + tombol *Sambungkan ulang*.
 2. **Pilih Video** — filter *Tempat/Lokasi* (dari `mst_lokasi_livestreaming`, urut `order_simpul`) dan
    *Start/End Date*, lalu *Tampilkan*. Centang baris atau *Select All*. Tombol **Cek** / *Cek Stream Terpilih*
    memeriksa ketersediaan & resolusi di YouTube tanpa mengunduh.
@@ -92,7 +94,7 @@ LIMIT :limit;
 | GET | `/status` | Status koneksi + konfigurasi (tanpa password) |
 | POST | `/test` | Test Connection (body: host, port, database, username, password?) |
 | POST | `/connect` · `/disconnect` | Buka / tutup pool koneksi |
-| PUT | `/config` | Simpan konfigurasi di memori tanpa connect |
+| PUT | `/config` | Simpan konfigurasi (tanpa password) tanpa connect |
 | GET | `/locations` | Daftar lokasi (urut `order_simpul`) |
 | GET | `/streams?start=&end=&location_id=&limit=` | Daftar video + nama file + validasi URL |
 | POST | `/probe` | Preview / cek stream (status live, resolusi, ukuran) |

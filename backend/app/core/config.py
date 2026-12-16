@@ -117,4 +117,8 @@ DEFAULT_SETTINGS = {
     "local_utc_offset_hours": 7,        # WIB
     "include_home_point": False,        # sertakan footage Home Point di video final
     "output_dir": "",                   # kosong = data/exports
+    # Unduhan selesai -> otomatis buat batch Trimmer baru (durasi/mode/proses mengikuti default batch)
+    "auto_trimmer_after_download": False,
+    "auto_trimmer_start": True,         # langsung mulai analisis batch otomatis
+    "auto_trimmer_project_id": 0,       # 0 = proyek terbaru (dibuat otomatis bila belum ada)
 }

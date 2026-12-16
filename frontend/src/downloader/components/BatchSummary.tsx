@@ -100,6 +100,27 @@ export default function BatchSummary({ batch, socketState, onCancel, onRetryFail
           )}
         </div>
       </div>
+      {batch.auto_trimmer && (batch.auto_trimmer.batches?.length || batch.auto_trimmer.error) && (
+        <div
+          className={`flex flex-wrap items-center gap-2 border-t px-5 py-3 text-sm ${
+            batch.auto_trimmer.error ? "border-red-100 bg-red-50 text-red-700" : "border-emerald-100 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <Scissors className="h-4 w-4 shrink-0" />
+          {batch.auto_trimmer.error ? (
+            <span>Batch Trimmer otomatis gagal dibuat: {batch.auto_trimmer.error}</span>
+          ) : (
+            <>
+              <span>Otomatis diteruskan ke Drone Video Trimmer:</span>
+              {batch.auto_trimmer.batches!.map((b) => (
+                <a key={b.id} className="font-semibold underline hover:text-emerald-900" href={`/trimmer/#/batches/${b.id}`}>
+                  {b.name} ({b.videos} video · {b.final_duration} dtk{b.started ? " · analisis berjalan" : ""})
+                </a>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       <div className="h-1 bg-slate-100">
         <div className="h-full bg-navy-600 transition-all duration-500" style={{ width: `${doneRatio}%` }} />
       </div>

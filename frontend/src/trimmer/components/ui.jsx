@@ -5,7 +5,7 @@ const STATUS_TONE = {
   waiting: "muted", analyzing: "info", analyzed: "info", processing: "info", review: "warn",
   done: "ok", failed: "err", cancelled: "muted",
   draft: "muted", queued: "info", running: "info", paused: "warn", completed: "ok",
-  exporting: "info", exported: "ok", ready: "ok",
+  exporting: "info", exported: "ok", ready: "ok", extracting: "info",
 };
 export function StatusBadge({ status, label }) {
   return <span className={`badge badge-${STATUS_TONE[status] || "muted"}`}>{label || status}</span>;
@@ -160,7 +160,7 @@ export function Segmented({ value, options, onChange, disabled }) {
   return (
     <div className="segmented" role="radiogroup">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={disabled}
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={disabled || o.disabled}
           className={value === o.value ? "active" : ""} onClick={() => onChange(o.value)}>
           {o.label}
         </button>

@@ -25,7 +25,8 @@ from . import hardware_service, naming_service, timeline_service
 from .video_service import ffmpeg_exe, ffprobe_exe, run_cmd, run_ffmpeg_progress
 
 log = get_logger("export")
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="export")
+# dua ekspor berjalan bersamaan (ekspor batch); sisanya antre
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="export")
 _name_lock = threading.Lock()
 
 

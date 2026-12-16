@@ -279,3 +279,24 @@ def test_db_items_flow_into_existing_batch_engine(client):
     assert r.status_code == 201, r.text
     names = [j["base_name"] for j in r.json()["jobs"]]
     assert names == ["2025-03-27_14-00_Pel_Merak_oI_vvooixFU", "2025-03-27_14-00_Pel_Merak_oI_vvooixFU_2"]
+
+
+def test_config_only_from_env_and_auto_connect():
+    """Koneksi hanya dari .env: body dari browser diabaikan, .env dibaca ulang setiap Connect."""
+    from app.downloader.livedb.router import build_livedb_router
+    from fastapi import FastAPI
+    env = {"cfg": CFG}
+    m = DbConnectionManager(CFG, FakeConnector())
+    app = FastAPI()
+    app.include_router(build_livedb_router(m, config_loader=lambda: env["cfg"]))
+    with TestClient(app) as c:
+        st = c.post("/livedb/connect", json={"host": "10.6.6.6", "password": "dari-browser"}).json()
+        assert st["state"] == "connected" and st["config"]["host"] == CFG.host
+        assert m.config.password == "rahasia" and "password" not in st["config"]
+        assert c.put("/livedb/config", json={"host": "x"}).status_code in (404, 405)
+        env["cfg"] = replace(CFG, host="10.0.0.5")  # .env diubah → dipakai saat Connect berikutnya
+        assert c.post("/livedb/connect", json={}).json()["config"]["host"] == "10.0.0.5"
+    assert DbConnectionManager(CFG, FakeConnector()).auto_connect()
+    # tanpa password → tidak mencoba menyambung
+    m3 = DbConnectionManager(replace(CFG, password=""), FakeConnector())
+    assert not m3.auto_connect() and m3.status()["state"] == "disconnected"

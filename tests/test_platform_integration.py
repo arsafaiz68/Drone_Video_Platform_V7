@@ -111,6 +111,35 @@ def test_import_from_downloader_history(project, tmp_path, assets):
         I.import_videos(bt["id"], [{"path": str(a)}] * 25)
 
 
+def test_auto_batch_from_download_follows_settings(env, tmp_path, assets):
+    from app.database import db
+    folder, a, b = _dl_folder(tmp_path, assets)
+    dl = {"id": "20261118-2", "created_at": "2026-11-18T07:00:00", "report_date": "2026-03-27",
+          "output_dir": str(folder), "status": "completed", "summary": {},
+          "jobs": [{"id": "j1", "index": 1, "status": "success", "output_path": str(a), "metadata": {"location": "Pel. Merak"}},
+                   {"id": "j2", "index": 2, "status": "skipped", "output_path": str(b), "metadata": {"location": "GT Cikatama"}},
+                   {"id": "j3", "index": 3, "status": "failed", "output_path": None, "metadata": {}}]}
+    assert I.auto_batch_from_download(dl, ["j1", "j2"]) is None          # default: nonaktif
+    assert not db.query("SELECT id FROM batch_jobs")
+
+    db.set_settings({"auto_trimmer_after_download": True, "auto_trimmer_start": False,
+                     "default_final_duration": 45, "default_trip_mode": "outbound"})
+    res = I.auto_batch_from_download(dl, ["j1", "j2", "j3"])
+    assert len(res["batches"]) == 1
+    info = res["batches"][0]
+    assert info["videos"] == 2 and not info["started"] and info["project_name"] == I.AUTO_PROJECT_NAME
+    bt = B.get_batch(info["id"])
+    assert bt["final_duration"] == 45 and bt["trip_mode"] == "outbound" and bt["status"] == "draft"
+    assert [it["location_name"] for it in B.list_items(bt["id"])] == ["Pel. Merak", "GT Cikatama"]
+
+    # proyek tujuan dari Pengaturan + langsung dimulai
+    p2 = B.create_project("Proyek Tujuan", "pelabuhan")
+    db.set_settings({"auto_trimmer_project_id": p2["id"], "auto_trimmer_start": True})
+    res = I.auto_batch_from_download(dl, ["j1"])
+    bt2 = B.get_batch(res["batches"][0]["id"])
+    assert bt2["project_id"] == p2["id"] and bt2["status"] == "running"
+
+
 # ------------------------------------------------------------------ 1 video = 1 video hasil
 def test_fill_from_source_spreads_without_overlap():
     st = {"min_segment_seconds": 3.0, "max_segment_seconds": 20.0}
@@ -144,8 +173,8 @@ def test_each_source_video_gets_its_own_output(project, tmp_path, assets, worker
         src_dur = f["source_video"]["duration"]
         expect = min(target, src_dur)
         assert f["duration_status"]["total"] == pytest.approx(expect, abs=0.06)
-        starts = [s["start"] for s in f["segments"]]
-        assert starts == sorted(starts)
+        codes = [s["point_code"] for s in f["segments"]]       # 1 footage per titik, tanpa Home Point
+        assert "H" not in codes and len(codes) == len(set(codes))
     fa = next(f for f in finals if f["source_video"]["filename"] == a.name)
     assert fa["output_filename"] == "Clipped_27.03_14.00_PelMerak_NormalLancar.mp4"
     assert fa["metadata"]["cuaca"] == "Berawan"

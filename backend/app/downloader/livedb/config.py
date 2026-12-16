@@ -8,8 +8,9 @@ Nilai bawaan dibaca dari ``.env`` (``backend/.env`` lalu ``.env`` di folder plat
     DB_USERNAME_STRATEGI=...
     DB_PASSWORD_STRATEGI=...
 
-Nilai dapat diubah dari UI; perubahan hanya disimpan di memori proses (password tidak
-pernah ditulis ke disk maupun dikirim balik ke browser).
+Koneksi HANYA diatur lewat ``.env`` (lihat ``backend/.env.example``) karena memuat password
+rahasia. Tidak ada form di UI; browser hanya bisa melihat status & memicu Connect/Disconnect,
+dan password tidak pernah dikirim ke browser. ``.env`` dibaca ulang setiap Test/Connect.
 """
 from __future__ import annotations
 
@@ -75,6 +76,37 @@ class DbConfig:
             if k in clean:
                 clean[k] = str(clean[k]).strip()
         return replace(self, **clean)
+
+
+_SAVED_KEYS = ("host", "port", "database", "username", "connect_timeout", "query_timeout")
+
+
+def load_saved(cfg: DbConfig, path: Path | None) -> DbConfig:
+    """Timpa konfigurasi .env dengan pengaturan non-rahasia yang disimpan dari UI."""
+    import json
+    if not path or not Path(path).is_file():
+        return cfg
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return cfg
+    clean = {k: data[k] for k in _SAVED_KEYS if data.get(k) not in (None, "")}
+    for k in ("port", "connect_timeout", "query_timeout"):
+        if k in clean:
+            clean[k] = _int(clean[k], getattr(cfg, k))
+    return replace(cfg, **clean)
+
+
+def save_config(cfg: DbConfig, path: Path | None) -> None:
+    """Simpan pengaturan non-rahasia (tanpa password)."""
+    import json
+    if not path:
+        return
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps({k: getattr(cfg, k) for k in _SAVED_KEYS}, indent=2), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def config_from_env(environ: dict[str, str] | None = None) -> DbConfig:

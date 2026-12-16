@@ -163,23 +163,25 @@ def iter_frames(path: str, sample_fps: float, width: int,
         step = max(1, int(round(fps / sample_fps)))
         idx = 0
         got_any = False
-        while True:
-            if should_stop and should_stop():
-                break
-            if idx % step == 0:
-                ok, frame = cap.read()
-                if not ok:
+        try:  # release juga saat pemanggil berhenti lebih awal (break) agar file tidak terkunci di Windows
+            while True:
+                if should_stop and should_stop():
                     break
-                got_any = True
-                h, w = frame.shape[:2]
-                small = cv2.resize(frame, (width, max(2, int(h * width / w))),
-                                   interpolation=cv2.INTER_AREA)
-                yield idx / fps, small
-            else:
-                if not cap.grab():
-                    break
-            idx += 1
-        cap.release()
+                if idx % step == 0:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    got_any = True
+                    h, w = frame.shape[:2]
+                    small = cv2.resize(frame, (width, max(2, int(h * width / w))),
+                                       interpolation=cv2.INTER_AREA)
+                    yield idx / fps, small
+                else:
+                    if not cap.grab():
+                        break
+                idx += 1
+        finally:
+            cap.release()
         if got_any:
             return
     # Fallback FFmpeg pipe

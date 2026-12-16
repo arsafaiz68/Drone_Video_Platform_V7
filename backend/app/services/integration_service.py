@@ -11,12 +11,17 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ..core.config import MAX_BATCH_VIDEOS, VIDEO_EXTENSIONS
+from ..core.config import FINAL_DURATIONS, MAX_BATCH_VIDEOS, TRIP_MODES, VIDEO_EXTENSIONS
+from ..core.logging_setup import get_logger
+from ..database import db
 from ..downloader.manifest import MANIFEST_NAME, guess_from_filename, read_manifest
 from . import batch_service
 from .timeline_service import NotFound, ValidationError
 
 _OK = {"success", "skipped"}
+AUTO_PROJECT_NAME = "Pemantauan Video Drone"
+
+log = get_logger("integration")
 
 
 def _video_entry(path: str | None, info: dict, **extra) -> dict:
@@ -105,3 +110,63 @@ def import_videos(batch_id: int, items: list[dict[str, Any]]) -> list[dict]:
         raise ValidationError("Semua video yang dipilih sudah ada di batch ini.")
     return batch_service.add_local_paths(batch_id, [i["path"] for i in fresh],
                                          [i.get("info") or None for i in fresh])
+
+
+# ====================================================================== batch Trimmer otomatis
+def _auto_project(settings: dict) -> dict:
+    """Proyek tujuan batch otomatis: dari Pengaturan, proyek terbaru, atau proyek baru."""
+    pid = int(settings.get("auto_trimmer_project_id") or 0)
+    if pid:
+        try:
+            return batch_service.get_project(pid)
+        except NotFound:
+            log.warning("Proyek batch otomatis #%s tidak ada lagi; memakai proyek terbaru.", pid)
+    row = db.query_one("SELECT id FROM projects ORDER BY id DESC LIMIT 1")
+    if row:
+        return batch_service.get_project(row["id"])
+    # jenis lokasi tetap ditentukan per video dari informasi unduhan
+    return batch_service.create_project(AUTO_PROJECT_NAME, "terminal")
+
+
+def auto_batch_from_download(dl_batch: dict, job_ids: list[str]) -> dict | None:
+    """Dipanggil downloader setelah sebuah batch unduhan selesai.
+
+    Bila "Otomatis buat batch Trimmer" aktif di Pengaturan, video yang berhasil diunduh langsung
+    dijadikan batch Trimmer baru (durasi, mode perjalanan, dan proses bersamaan mengikuti default
+    batch di Pengaturan), lalu analisis langsung dimulai bila opsi itu aktif.
+    Mengembalikan None bila fitur nonaktif.
+    """
+    st = db.get_settings()
+    if not st.get("auto_trimmer_after_download"):
+        return None
+    wanted = set(job_ids)
+    vids = [v for v in (_job_entry(dl_batch, j) for j in dl_batch.get("jobs") or []
+                        if j.get("id") in wanted and j.get("status") in _OK and j.get("output_path"))
+            if v["exists"]]
+    if not vids:
+        return {"batches": []}
+    project = _auto_project(st)
+    duration = st.get("default_final_duration")
+    duration = duration if duration in FINAL_DURATIONS else 30
+    trip = st.get("default_trip_mode") if st.get("default_trip_mode") in TRIP_MODES else "round_trip"
+    label = dl_batch.get("report_date") or dl_batch.get("id")
+    chunks = [vids[i:i + MAX_BATCH_VIDEOS] for i in range(0, len(vids), MAX_BATCH_VIDEOS)]
+    created = []
+    for n, chunk in enumerate(chunks, 1):
+        name = f"Unduhan {label}" + (f" ({n}/{len(chunks)})" if len(chunks) > 1 else "")
+        b = batch_service.create_batch(project["id"], name, duration, trip, st.get("default_concurrency"),
+                                       "per_final")
+        try:
+            import_videos(b["id"], [{"path": v["path"], "info": v["info"]} for v in chunk])
+        except Exception:
+            batch_service.delete_batch_if_empty(b["id"])
+            raise
+        started = False
+        if st.get("auto_trimmer_start", True):
+            batch_service.start_batch(b["id"])
+            started = True
+        log.info("Batch Trimmer #%s dibuat otomatis dari unduhan %s (%d video)", b["id"], dl_batch.get("id"), len(chunk))
+        created.append({"id": b["id"], "name": name, "project_id": project["id"],
+                        "project_name": project["name"], "videos": len(chunk), "started": started,
+                        "final_duration": duration})
+    return {"batches": created}

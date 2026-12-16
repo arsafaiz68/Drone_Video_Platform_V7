@@ -90,7 +90,7 @@ export const api = {
   reorderVideos: (bid, ids) => post(`/batches/${bid}/videos/reorder`, { ids }),
   buildFinals: (bid) => post(`/batches/${bid}/final-videos`),
   batchFinals: (bid) => get(`/batches/${bid}/final-videos`),
-  exportAll: (bid, includeIndividual) => post(`/batches/${bid}/export-all?include_individual=${!!includeIndividual}`),
+  exportAll: (bid, includeIndividual, finalIds) => post(`/batches/${bid}/export-all?include_individual=${!!includeIndividual}`, finalIds ? { final_ids: finalIds } : {}),
 
   video: (id) => get(`/videos/${id}`),
   updateVideo: (id, b) => patch(`/videos/${id}`, b),
@@ -144,6 +144,21 @@ export const api = {
   addModel: (b) => post("/models", b),
   updateModel: (id, b) => patch(`/models/${id}`, b),
   exportDataset: () => post("/dataset/export"),
+  deleteModel: (id) => del(`/models/${id}`),
+  importPointConfig: (path, activate = true) => post("/models/point-config/import", { path, activate }),
+  uploadModelFile: (file, activate = true, onProgress) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    fd.append("activate", activate ? "true" : "false");
+    return uploadWithProgress("/models/upload", fd, onProgress);
+  },
+  uploadPointConfig: (file, activate = true) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    fd.append("activate", activate ? "true" : "false");
+    return uploadWithProgress("/models/point-config/upload", fd);
+  },
+
 };
 
 // ---------------------------------------------------------------- format

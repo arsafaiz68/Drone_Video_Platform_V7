@@ -217,3 +217,35 @@ def test_create_batch_validation(tmp_dirs, tmp_path):
         m.create_batch(entries(), output_dir=str(out), quality=2160)
     with pytest.raises(BatchError):
         m.create_batch(entries(), output_dir=str(out), conflict_behavior="hapus")
+
+
+
+def test_post_live_waits_then_succeeds_without_using_retries(tmp_dirs):
+    out, _ = tmp_dirs
+    m = make_manager(tmp_dirs, FakeDownloader({"tqvej7BovSQ": "postlive"}),
+                     download_retries=0, wait_interval=0.01, wait_limit=5)
+    b = run_batch(m, out, entries()[:1])
+    assert b.jobs[0].status == JobStatus.SUCCESS
+    assert b.jobs[0].attempts == 3
+    assert b.jobs[0].error is None
+
+
+def test_post_live_gives_up_after_wait_limit(tmp_dirs):
+    out, _ = tmp_dirs
+    m = make_manager(tmp_dirs, FakeDownloader({"tqvej7BovSQ": "postlive_forever"}),
+                     wait_interval=0.01, wait_limit=0.1)
+    b = run_batch(m, out, entries()[:1])
+    assert b.jobs[0].status == JobStatus.FAILED
+    assert "Ulangi" in (b.jobs[0].error or "")
+
+
+def test_waiting_job_does_not_block_other_downloads(tmp_dirs):
+    """Video yang menunggu YouTube melepas slot paralel: video lain tetap jalan dan selesai lebih dulu."""
+    out, _ = tmp_dirs
+    ents = entries()
+    dl = FakeDownloader({ents[0]["video_id"]: "postlive"})
+    m = make_manager(tmp_dirs, dl, wait_interval=0.3, wait_limit=10)
+    b = run_batch(m, out, ents, parallel=1)
+    assert all(j.status == JobStatus.SUCCESS for j in b.jobs)
+    # selama job pertama menunggu, job lain sudah dikerjakan (slot tunggal tidak tertahan)
+    assert dl.calls[1] != ents[0]["video_id"]

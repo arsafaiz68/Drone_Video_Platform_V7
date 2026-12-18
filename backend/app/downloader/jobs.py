@@ -210,8 +210,11 @@ class BatchManager:
         downloader: Downloader,
         history_dir: Path,
         *,
-        download_retries: int = 3,
+        download_retries: int = 5,
         retry_base_delay: float = 5.0,
+        retry_max_delay: float = 60.0,
+        wait_interval: float = 60.0,
+        wait_limit: float = 2 * 3600.0,
         max_parallel: int = 3,
         notifier: Notifier | None = None,
     ):
@@ -219,6 +222,11 @@ class BatchManager:
         self.history_dir = Path(history_dir)
         self.download_retries = download_retries
         self.retry_base_delay = retry_base_delay
+        self.retry_max_delay = retry_max_delay
+        # Kondisi sisi YouTube (rekaman masih diproses, 429, anti-bot): cek ulang tiap wait_interval
+        # detik hingga wait_limit detik, tanpa memakai jatah retry biasa.
+        self.wait_interval = wait_interval
+        self.wait_limit = wait_limit
         self.max_parallel = max_parallel
         self.notifier = notifier
         self.on_finished: FinishedHook | None = None
@@ -503,103 +511,136 @@ class BatchManager:
             await asyncio.sleep(min(0.25, max(0.0, end - time.monotonic())))
         return not ev.is_set()
 
+    def _retry_delay(self, retries_used: int) -> float:
+        return min(self.retry_max_delay, self.retry_base_delay * (2 ** max(0, retries_used - 1)))
+
     async def _process(self, batch: Batch, job: Job, cancel_ev: threading.Event) -> None:
+        """Satu job dengan retry. Jeda antar-percobaan dijalankan DI LUAR semaphore agar video yang
+        sedang menunggu (mis. rekaman masih diproses YouTube) tidak menahan antrean video lain."""
+        retries_used = 0
+        wait_started: float | None = None
+        first = True
+        while True:
+            async with self._sems[batch.id]:
+                if cancel_ev.is_set() or job.status == JobStatus.CANCELLED:
+                    if job.status != JobStatus.CANCELLED:
+                        await self._set_status(batch, job, JobStatus.CANCELLED, error="Dibatalkan oleh pengguna")
+                    return
+                exc = await self._attempt(batch, job, cancel_ev, check_existing=first)
+            first = False
+            if exc is None:
+                return
+
+            if exc.wait:
+                now = time.monotonic()
+                wait_started = wait_started if wait_started is not None else now
+                waited = now - wait_started
+                if waited >= self.wait_limit:
+                    mins = int(self.wait_limit // 60)
+                    await self._set_status(batch, job, JobStatus.FAILED,
+                                           error=f"{exc} Sudah ditunggu {mins} menit; klik 'Ulangi' nanti.")
+                    return
+                delay = self.wait_interval
+                job.error = (f"{exc} Menunggu, dicek lagi otomatis "
+                             f"({int(waited // 60)}/{int(self.wait_limit // 60)} menit).")
+            elif exc.retryable and retries_used < self.download_retries:
+                retries_used += 1
+                delay = self._retry_delay(retries_used)
+                job.error = f"{exc} Mencoba lagi ({retries_used}/{self.download_retries})."
+            else:
+                await self._set_status(batch, job, JobStatus.FAILED, error=str(exc))
+                return
+
+            job.status = JobStatus.PENDING
+            job.speed = job.eta = None
+            job.updated_at = _now()
+            self.save(batch)
+            await self._notify(batch, job)
+            if not await self._cancellable_sleep(delay, cancel_ev):
+                await self._set_status(batch, job, JobStatus.CANCELLED, error="Dibatalkan oleh pengguna")
+                return
+
+    async def _attempt(self, batch: Batch, job: Job, cancel_ev: threading.Event,
+                       check_existing: bool) -> DownloadFailedError | None:
+        """Satu percobaan unduh. None = selesai (berhasil/dilewati/dibatalkan/gagal simpan);
+        DownloadFailedError = gagal unduh, keputusan retry di tangan pemanggil."""
         folder = Path(batch.output_dir)
-        async with self._sems[batch.id]:
-            if cancel_ev.is_set() or job.status == JobStatus.CANCELLED:
-                if job.status != JobStatus.CANCELLED:
-                    await self._set_status(batch, job, JobStatus.CANCELLED, error="Dibatalkan oleh pengguna")
-                return
-
-            if batch.conflict_behavior == "skip":
-                existing = find_existing(folder, job.base_name)
-                if existing is not None:
-                    await self._set_status(
-                        batch, job, JobStatus.SKIPPED, output_path=str(existing), final_filename=existing.name,
-                        file_size=existing.stat().st_size, note="File dengan nama sama sudah ada; dilewati.",
-                        error=None,
-                    )
-                    record_video(existing, job.metadata, batch_id=batch.id, job_id=job.id,
-                                 report_date=batch.report_date)
-                    log.info("[%s] #%d dilewati, sudah ada: %s", batch.id, job.index, existing.name)
-                    return
-
-            staging = self.staging_dir(batch)
-            max_attempts = self.download_retries + 1
-            for attempt in range(1, max_attempts + 1):
-                job.attempts += 1
-                job.started_at = job.started_at or _now()
-                await self._set_status(batch, job, JobStatus.DOWNLOADING, error=None)
-
-                def on_progress(p: ProgressInfo, _job=job) -> None:
-                    if p.stage == "processing":
-                        if _job.status != JobStatus.PROCESSING:
-                            _job.status = JobStatus.PROCESSING
-                            _job.speed = _job.eta = None
-                            self._progress_threadsafe(batch, _job, force=True)
-                        return
-                    _job.status = JobStatus.DOWNLOADING
-                    if p.percent is not None:
-                        _job.download_progress = round(p.percent, 1)
-                    _job.downloaded_bytes = p.downloaded_bytes
-                    _job.total_bytes = p.total_bytes
-                    _job.speed = p.speed
-                    _job.eta = p.eta
-                    self._progress_threadsafe(batch, _job)
-
-                log.info("[%s] #%d mulai unduh (percobaan %d): %s", batch.id, job.index, attempt, job.url)
-                try:
-                    result = await asyncio.to_thread(
-                        self.downloader.download, job.url, staging, job.base_name, batch.quality,
-                        on_progress, cancel_ev,
-                    )
-                except DownloadCancelledError:
-                    await self._set_status(batch, job, JobStatus.CANCELLED, error="Dibatalkan oleh pengguna")
-                    log.info("[%s] #%d dibatalkan", batch.id, job.index)
-                    return
-                except DownloadFailedError as exc:
-                    log.warning("[%s] #%d gagal unduh: %s", batch.id, job.index, exc)
-                    if exc.retryable and attempt < max_attempts:
-                        job.error = f"{exc} — mencoba lagi ({attempt}/{self.download_retries})"
-                        job.status = JobStatus.PENDING
-                        self.save(batch)
-                        await self._notify(batch, job)
-                        if not await self._cancellable_sleep(self.retry_base_delay * attempt, cancel_ev):
-                            await self._set_status(batch, job, JobStatus.CANCELLED,
-                                                   error="Dibatalkan oleh pengguna")
-                            return
-                        continue
-                    await self._set_status(batch, job, JobStatus.FAILED, error=str(exc))
-                    return
-
-                # Pindahkan dari folder sementara ke folder tujuan dengan aturan konflik nama.
-                job.status = JobStatus.PROCESSING
-                assert self._save_lock is not None
-                async with self._save_lock:
-                    final = resolve_final_path(folder, job.base_name, result.ext, batch.conflict_behavior)
-                    replaced = final.exists()
-                    try:
-                        os.replace(result.path, final)
-                    except OSError:
-                        try:
-                            shutil.move(str(result.path), str(final))
-                        except OSError as exc:
-                            await self._set_status(
-                                batch, job, JobStatus.FAILED,
-                                error=f"Video terunduh tetapi gagal disimpan ke folder tujuan: {exc}",
-                            )
-                            return
-                note = None
-                if final.stem != job.base_name:
-                    note = f"Nama sudah dipakai, disimpan sebagai {final.name}"
-                elif replaced:
-                    note = "File lama dengan nama sama ditimpa."
-                size = final.stat().st_size
+        if check_existing and batch.conflict_behavior == "skip":
+            existing = find_existing(folder, job.base_name)
+            if existing is not None:
                 await self._set_status(
-                    batch, job, JobStatus.SUCCESS, output_path=str(final), final_filename=final.name,
-                    ext=result.ext, file_size=size, download_progress=100.0, downloaded_bytes=size,
-                    total_bytes=size, note=note, error=None,
+                    batch, job, JobStatus.SKIPPED, output_path=str(existing), final_filename=existing.name,
+                    file_size=existing.stat().st_size, note="File dengan nama sama sudah ada; dilewati.",
+                    error=None,
                 )
-                record_video(final, job.metadata, batch_id=batch.id, job_id=job.id, report_date=batch.report_date)
-                log.info("[%s] #%d tersimpan: %s (%d byte)", batch.id, job.index, final, size)
+                record_video(existing, job.metadata, batch_id=batch.id, job_id=job.id,
+                             report_date=batch.report_date)
+                log.info("[%s] #%d dilewati, sudah ada: %s", batch.id, job.index, existing.name)
+                return None
+
+        staging = self.staging_dir(batch)
+        job.attempts += 1
+        job.started_at = job.started_at or _now()
+        await self._set_status(batch, job, JobStatus.DOWNLOADING, error=None)
+
+        def on_progress(p: ProgressInfo, _job=job) -> None:
+            if p.stage == "processing":
+                if _job.status != JobStatus.PROCESSING:
+                    _job.status = JobStatus.PROCESSING
+                    _job.speed = _job.eta = None
+                    self._progress_threadsafe(batch, _job, force=True)
                 return
+            _job.status = JobStatus.DOWNLOADING
+            if p.percent is not None:
+                _job.download_progress = round(p.percent, 1)
+            _job.downloaded_bytes = p.downloaded_bytes
+            _job.total_bytes = p.total_bytes
+            _job.speed = p.speed
+            _job.eta = p.eta
+            self._progress_threadsafe(batch, _job)
+
+        log.info("[%s] #%d mulai unduh (percobaan %d): %s", batch.id, job.index, job.attempts, job.url)
+        try:
+            result = await asyncio.to_thread(
+                self.downloader.download, job.url, staging, job.base_name, batch.quality,
+                on_progress, cancel_ev,
+            )
+        except DownloadCancelledError:
+            await self._set_status(batch, job, JobStatus.CANCELLED, error="Dibatalkan oleh pengguna")
+            log.info("[%s] #%d dibatalkan", batch.id, job.index)
+            return None
+        except DownloadFailedError as exc:
+            log.warning("[%s] #%d gagal unduh: %s", batch.id, job.index, exc)
+            return exc
+
+        # Pindahkan dari folder sementara ke folder tujuan dengan aturan konflik nama.
+        job.status = JobStatus.PROCESSING
+        assert self._save_lock is not None
+        async with self._save_lock:
+            final = resolve_final_path(folder, job.base_name, result.ext, batch.conflict_behavior)
+            replaced = final.exists()
+            try:
+                os.replace(result.path, final)
+            except OSError:
+                try:
+                    shutil.move(str(result.path), str(final))
+                except OSError as exc:
+                    await self._set_status(
+                        batch, job, JobStatus.FAILED,
+                        error=f"Video terunduh tetapi gagal disimpan ke folder tujuan: {exc}",
+                    )
+                    return None
+        note = None
+        if final.stem != job.base_name:
+            note = f"Nama sudah dipakai, disimpan sebagai {final.name}"
+        elif replaced:
+            note = "File lama dengan nama sama ditimpa."
+        size = final.stat().st_size
+        await self._set_status(
+            batch, job, JobStatus.SUCCESS, output_path=str(final), final_filename=final.name,
+            ext=result.ext, file_size=size, download_progress=100.0, downloaded_bytes=size,
+            total_bytes=size, note=note, error=None,
+        )
+        record_video(final, job.metadata, batch_id=batch.id, job_id=job.id, report_date=batch.report_date)
+        log.info("[%s] #%d tersimpan: %s (%d byte)", batch.id, job.index, final, size)
+        return None

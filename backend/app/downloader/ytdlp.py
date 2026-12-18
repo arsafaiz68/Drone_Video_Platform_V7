@@ -6,6 +6,7 @@ khusus member, atau siaran yang masih berlangsung akan gagal dengan pesan jelas.
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import threading
 import time
@@ -21,9 +22,17 @@ class DownloadCancelledError(Exception):
 
 
 class DownloadFailedError(Exception):
-    def __init__(self, message: str, retryable: bool = False):
+    """Unduhan gagal.
+
+    retryable: gangguan sementara (jaringan, 403) -> dicoba ulang beberapa kali dengan jeda bertahap.
+    wait: kondisi di sisi YouTube yang biasanya pulih sendiri dalam hitungan menit-jam (rekaman siaran
+          masih diproses, 429, anti-bot) -> ditunggu lebih lama dengan pengecekan berkala.
+    """
+
+    def __init__(self, message: str, retryable: bool = False, wait: bool = False):
         super().__init__(message)
-        self.retryable = retryable
+        self.retryable = retryable or wait
+        self.wait = wait
 
 
 @dataclass
@@ -71,10 +80,12 @@ def build_format_selector(quality: int) -> str:
     )
 
 
+POST_LIVE_MESSAGE = "Siaran baru selesai dan rekaman masih diproses YouTube."
+
 # Pemetaan pesan error yt-dlp → pesan bahasa Indonesia. (kata kunci, pesan, retryable)
 ERROR_MAP: list[tuple[tuple[str, ...], str, bool]] = [
     (("private video",), "Video bersifat privat dan tidak dapat diakses.", False),
-    (("video unavailable", "this video is not available", "no longer available"),
+    (("video unavailable", "video is unavailable", "this video is not available", "no longer available"),
      "Video tidak tersedia (dihapus atau tidak dapat diakses).", False),
     (("has been removed", "account associated with this video has been terminated"),
      "Video telah dihapus dari YouTube.", False),
@@ -89,6 +100,8 @@ ERROR_MAP: list[tuple[tuple[str, ...], str, bool]] = [
     (("sign in to confirm you", "not a bot"),
      "YouTube meminta verifikasi (anti-bot). Coba lagi nanti atau perbarui yt-dlp.", True),
     (("http error 429", "too many requests"), "Terlalu banyak permintaan ke YouTube (HTTP 429). Coba lagi nanti.", True),
+    # 403 umumnya karena URL unduhan kedaluwarsa / ditolak sementara: ambil ulang info video lalu coba lagi.
+    (("http error 403", ": forbidden"), "YouTube menolak sementara (HTTP 403).", True),
     (("timed out", "timeout", "connection reset", "connection aborted", "temporary failure",
       "network is unreachable", "getaddrinfo", "remote end closed", "incomplete read",
       "unable to download webpage", "http error 5"),
@@ -97,8 +110,23 @@ ERROR_MAP: list[tuple[tuple[str, ...], str, bool]] = [
 ]
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# Kondisi sisi YouTube yang biasanya pulih sendiri -> ditunggu lebih lama, bukan langsung gagal.
+WAIT_KEYS = ("http error 429", "too many requests", "not a bot")
+
+
+def clean_message(message: str | None) -> str:
+    return _ANSI.sub("", message or "")
+
+
+def is_wait_error(message: str) -> bool:
+    low = clean_message(message).lower()
+    return any(k in low for k in WAIT_KEYS)
+
+
 def translate_error(message: str) -> tuple[str, bool]:
-    low = (message or "").lower()
+    message = clean_message(message)
+    low = message.lower()
     for keys, text, retryable in ERROR_MAP:
         if any(k in low for k in keys):
             return text, retryable
@@ -116,6 +144,13 @@ def find_ffmpeg(configured: str | None = None) -> str | None:
         elif p.exists():
             return str(p)
     return shutil.which("ffmpeg")
+
+
+def js_runtimes() -> dict:
+    """Runtime JavaScript untuk yt-dlp (dibutuhkan agar semua format YouTube terbaca; tanpa ini
+    sebagian format hilang dan unduhan lebih sering gagal HTTP 403)."""
+    found = {name: {} for name in ("deno", "node", "bun") if shutil.which(name)}
+    return found or {"deno": {}}
 
 
 def yt_dlp_version() -> str | None:
@@ -145,6 +180,10 @@ class YtDlpDownloader:
             "socket_timeout": self.socket_timeout,
             "retries": 10,
             "fragment_retries": 10,
+            "extractor_retries": 5,
+            "file_access_retries": 5,
+            "js_runtimes": js_runtimes(),
+            "color": {"stdout": "no_color", "stderr": "no_color"},
             "continuedl": True,
             "overwrites": False,
             "nopart": False,
@@ -166,7 +205,7 @@ class YtDlpDownloader:
     ) -> DownloadResult:
         try:
             import yt_dlp  # type: ignore
-            from yt_dlp.utils import DownloadCancelled, DownloadError  # type: ignore
+            from yt_dlp.utils import DownloadCancelled  # type: ignore
         except ImportError as exc:  # pragma: no cover
             raise DownloadFailedError("yt-dlp belum terpasang. Jalankan: pip install -r requirements.txt") from exc
 
@@ -181,6 +220,7 @@ class YtDlpDownloader:
         opts["outtmpl"] = {"default": str(out_dir / f"{safe_base}.%(ext)s")}
         opts["paths"] = {"home": str(out_dir), "temp": str(out_dir)}
 
+        live_status = None
         state = {"expected_total": None, "finished_bytes": 0, "current_file": None, "last": 0.0}
 
         def progress_hook(d: dict) -> None:
@@ -241,10 +281,9 @@ class YtDlpDownloader:
                 if live_status == "is_upcoming":
                     raise DownloadFailedError("Siaran langsung belum dimulai.", retryable=False)
                 if live_status == "post_live":
-                    raise DownloadFailedError(
-                        "Siaran baru selesai dan rekaman masih diproses YouTube. Coba lagi nanti.",
-                        retryable=True,
-                    )
+                    # yt-dlp bisa mengunduh rekaman yang masih diproses (mode Post-Live). Dicoba langsung;
+                    # bila gagal, job menunggu YouTube selesai memproses lalu mencoba lagi.
+                    log.info("%s: status post_live, mencoba unduh rekaman yang sedang diproses", url)
                 requested = info.get("requested_formats") or [info]
                 sizes = [f.get("filesize") or f.get("filesize_approx") for f in requested]
                 if sizes and all(sizes):
@@ -258,16 +297,13 @@ class YtDlpDownloader:
             raise DownloadCancelledError(str(exc)) from exc
         except DownloadFailedError:
             raise
-        except DownloadError as exc:
+        except Exception as exc:  # DownloadError yt-dlp, error jaringan tak terduga, dsb.
             if cancel_event.is_set():
                 raise DownloadCancelledError("Dibatalkan oleh pengguna") from exc
+            if live_status == "post_live":
+                raise DownloadFailedError(POST_LIVE_MESSAGE, wait=True) from exc
             msg, retryable = translate_error(str(exc))
-            raise DownloadFailedError(msg, retryable) from exc
-        except Exception as exc:  # error jaringan tak terduga, dsb.
-            if cancel_event.is_set():
-                raise DownloadCancelledError("Dibatalkan oleh pengguna") from exc
-            msg, retryable = translate_error(str(exc))
-            raise DownloadFailedError(msg, retryable) from exc
+            raise DownloadFailedError(msg, retryable, wait=is_wait_error(str(exc))) from exc
 
         path = _resolve_output_path(result_info, out_dir, base_name)
         if path is None or not path.exists():

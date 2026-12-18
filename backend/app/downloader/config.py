@@ -72,7 +72,9 @@ class Settings:
     default_quality: int = 1080
     default_parallel: int = 3
     max_parallel: int = 3
-    download_retries: int = 3
+    download_retries: int = 5
+    # Lama menunggu (menit) bila rekaman siaran masih diproses YouTube / YouTube membatasi sementara.
+    youtube_wait_minutes: int = 120
     ffmpeg_location: str | None = None
 
     def ensure_dirs(self) -> None:
@@ -98,7 +100,8 @@ def load_settings() -> Settings:
         default_quality=_int(env.get("DEFAULT_QUALITY"), 1080),
         default_parallel=max(1, min(_int(env.get("DEFAULT_PARALLEL"), 3), max_parallel)),
         max_parallel=max_parallel,
-        download_retries=max(0, _int(env.get("DOWNLOAD_RETRIES"), 3)),
+        download_retries=max(0, _int(env.get("DOWNLOAD_RETRIES"), 5)),
+        youtube_wait_minutes=max(0, _int(env.get("YOUTUBE_WAIT_MINUTES"), 120)),
         ffmpeg_location=env.get("FFMPEG_LOCATION") or None,
     )
 

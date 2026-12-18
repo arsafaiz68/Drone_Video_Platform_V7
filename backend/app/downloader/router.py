@@ -165,6 +165,7 @@ class DownloaderModule:
             downloader or YtDlpDownloader(settings.ffmpeg_location),
             settings.history_dir,
             download_retries=settings.download_retries,
+            wait_limit=settings.youtube_wait_minutes * 60.0,
             max_parallel=settings.max_parallel,
             notifier=self.ws.broadcast,
         )

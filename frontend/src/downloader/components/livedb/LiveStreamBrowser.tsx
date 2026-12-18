@@ -1,4 +1,4 @@
-import { AlertTriangle, ExternalLink, ListVideo, Loader2, MonitorPlay, RefreshCw, Search, XCircle } from "lucide-react";
+import { AlertTriangle, ExternalLink, ListVideo, Loader2, MonitorPlay, RefreshCw, Search, X, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../services/api";
 import type { DbLocation, LiveStreamItem, ProbeResult, StreamFilter } from "../../types";
@@ -39,6 +39,33 @@ function formatDate(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** Huruf kecil tanpa diakritik, agar pencarian tidak peka huruf besar/aksen. */
+function norm(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function haystack(it: LiveStreamItem): string {
+  return norm(
+    [
+      it.date,
+      formatDate(it.date),
+      it.time,
+      it.location,
+      it.location_text,
+      it.category,
+      it.video_title,
+      it.video_id,
+      it.filename,
+      it.traffic,
+      it.weather,
+      it.pic,
+      it.link_live,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
 export default function LiveStreamBrowser({
   connected,
   selected,
@@ -56,6 +83,7 @@ export default function LiveStreamBrowser({
   const [probes, setProbes] = useState<Record<string, ProbeResult | "loading">>({});
   const [bulkChecking, setBulkChecking] = useState(false);
   const [dialogItem, setDialogItem] = useState<LiveStreamItem | null>(null);
+  const [query, setQuery] = useState("");
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const refreshRef = useRef(onStatusRefresh);
@@ -108,7 +136,18 @@ export default function LiveStreamBrowser({
   }, [connected, search]);
 
   const selectedIds = useMemo(() => new Set(selected.map((s) => s.id)), [selected]);
-  const selectable = items.filter((i) => i.url_valid);
+  // Pencarian di sisi klien: semua kata harus cocok (lokasi, judul, petugas, lalin, cuaca, jam, ID video...).
+  const index = useMemo(() => new Map(items.map((it) => [it.id, haystack(it)])), [items]);
+  const visible = useMemo(() => {
+    const words = norm(query).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return items;
+    return items.filter((it) => {
+      const h = index.get(it.id) ?? "";
+      return words.every((w) => h.includes(w));
+    });
+  }, [items, index, query]);
+  const filtering = query.trim() !== "";
+  const selectable = visible.filter((i) => i.url_valid);
   const allSelected = selectable.length > 0 && selectable.every((i) => selectedIds.has(i.id));
 
   function toggle(item: LiveStreamItem) {
@@ -161,7 +200,9 @@ export default function LiveStreamBrowser({
           {loading && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
         </h2>
         <div className="flex items-center gap-2 text-xs">
-          <span className="badge bg-slate-100 text-slate-600">{items.length} baris</span>
+          <span className="badge bg-slate-100 text-slate-600">
+            {filtering ? `${visible.length} dari ${items.length}` : items.length} baris
+          </span>
           <span className="badge bg-navy-50 text-navy-700">{selected.length} dipilih</span>
         </div>
       </div>
@@ -236,8 +277,38 @@ export default function LiveStreamBrowser({
       {/* ---------------------------------------------------------- toolbar seleksi */}
       {connected && (items.length > 0 || selected.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3 text-sm">
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              className="input pl-9 pr-9"
+              placeholder="Cari lokasi, judul, petugas, lalin, jam…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setQuery("");
+              }}
+              aria-label="Cari di daftar live streaming"
+            />
+            {filtering && (
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600"
+                onClick={() => setQuery("")}
+                title="Hapus pencarian"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
           <button type="button" className="btn-secondary" onClick={toggleAll} disabled={disabled || selectable.length === 0}>
-            {allSelected ? "Batalkan Pilih Semua" : "Select All"}
+            {allSelected
+              ? filtering
+                ? "Batalkan Pilih Hasil Cari"
+                : "Batalkan Pilih Semua"
+              : filtering
+                ? `Pilih ${selectable.length} Hasil Cari`
+                : "Select All"}
           </button>
           <button
             type="button"
@@ -274,7 +345,15 @@ export default function LiveStreamBrowser({
       {connected && !loading && items.length === 0 && !error && (
         <p className="px-5 pb-5 text-sm text-slate-500">Tidak ada data live streaming untuk filter ini.</p>
       )}
-      {items.length > 0 && (
+      {items.length > 0 && visible.length === 0 && (
+        <p className="border-t border-slate-100 px-5 py-5 text-sm text-slate-500">
+          Tidak ada baris yang cocok dengan pencarian “{query.trim()}”.{" "}
+          <button type="button" className="text-navy-700 hover:underline" onClick={() => setQuery("")}>
+            Hapus pencarian
+          </button>
+        </p>
+      )}
+      {visible.length > 0 && (
         <div className="max-h-[560px] overflow-auto border-t border-slate-100">
           <table className="w-full min-w-[1100px] text-left text-sm">
             <thead className="sticky top-0 z-10 bg-white/90 text-xs uppercase tracking-wide text-slate-500 backdrop-blur">
@@ -298,7 +377,7 @@ export default function LiveStreamBrowser({
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => {
+              {visible.map((it) => {
                 const p = probes[it.id];
                 const checked = selectedIds.has(it.id);
                 return (

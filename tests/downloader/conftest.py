@@ -100,6 +100,8 @@ class FakeDownloader:
     - "fail": gagal permanen (mis. video privat).
     - "flaky": gagal retryable sekali, lalu berhasil.
     - "block": menunggu sampai dibatalkan.
+    - "postlive": rekaman masih diproses YouTube (wait) dua kali, lalu berhasil.
+    - "postlive_forever": selalu masih diproses YouTube.
     """
 
     def __init__(self, behaviors: dict[str, str] | None = None, size: int = 1024):
@@ -121,6 +123,11 @@ class FakeDownloader:
         if behavior == "flaky" and vid not in self._flaky_seen:
             self._flaky_seen.add(vid)
             raise DownloadFailedError("Koneksi terputus atau jaringan bermasalah.", retryable=True)
+        if behavior in ("postlive", "postlive_forever"):
+            with self.lock:
+                n = self.calls.count(vid)
+            if behavior == "postlive_forever" or n <= 2:
+                raise DownloadFailedError("Siaran baru selesai dan rekaman masih diproses YouTube.", wait=True)
         if behavior == "block":
             while not cancel_event.is_set():
                 time.sleep(0.01)

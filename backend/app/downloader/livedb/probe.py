@@ -5,7 +5,7 @@ import logging
 from typing import Any, Callable
 
 from ..urls import check_youtube_url
-from ..ytdlp import _YtLogger, translate_error
+from ..ytdlp import _YtLogger, js_runtimes, translate_error
 
 log = logging.getLogger("app.downloader.livedb.probe")
 
@@ -39,7 +39,8 @@ def _classify(info: dict) -> tuple[str, bool, str]:
     if live == "is_upcoming":
         return "upcoming", False, "Siaran langsung belum dimulai."
     if live == "post_live":
-        return "processing", False, "Siaran baru selesai; rekaman masih diproses YouTube. Coba lagi nanti."
+        return ("processing", True, "Siaran baru selesai; rekaman masih diproses YouTube. Tetap bisa diunduh — "
+                "bila belum siap, aplikasi menunggu dan mencoba lagi otomatis.")
     return "ready", True, "Rekaman tersedia dan siap diunduh."
 
 
@@ -55,6 +56,7 @@ def probe_stream(url: str, socket_timeout: int = 15) -> dict:
     opts: dict[str, Any] = {
         "quiet": True, "no_warnings": True, "noprogress": True, "skip_download": True,
         "noplaylist": True, "socket_timeout": socket_timeout, "logger": _YtLogger(),
+        "js_runtimes": js_runtimes(), "color": {"stdout": "no_color", "stderr": "no_color"},
     }
     base = {"url": check.normalized, "video_id": check.video_id}
     try:

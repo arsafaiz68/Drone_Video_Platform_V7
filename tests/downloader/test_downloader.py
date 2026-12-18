@@ -103,6 +103,8 @@ def test_ongoing_live_stream_rejected(monkeypatch, tmp_path):
     ("ERROR: Sign in to confirm your age", "dibatasi usia", False),
     ("ERROR: Unable to download webpage: <urlopen error timed out>", "Koneksi terputus", True),
     ("ERROR: HTTP Error 429: Too Many Requests", "429", True),
+    ("[0;31mERROR:[0m unable to download video data: HTTP Error 403: Forbidden", "HTTP 403", True),
+    ("[0;31mERROR:[0m [youtube] abc: This video is unavailable", "tidak tersedia", False),
 ])
 def test_error_translation(monkeypatch, tmp_path, msg, expected, retryable):
     install_fake_ytdlp(monkeypatch, error=msg)
@@ -126,3 +128,30 @@ def test_missing_ffmpeg(monkeypatch, tmp_path):
     monkeypatch.setattr(dlmod, "find_ffmpeg", lambda *_: None)
     with pytest.raises(DownloadFailedError, match="FFmpeg tidak ditemukan"):
         YtDlpDownloader().download("u", tmp_path, "x", 1080, lambda p: None, threading.Event())
+
+
+def test_post_live_is_downloaded_instead_of_rejected(monkeypatch, tmp_path):
+    install_fake_ytdlp(monkeypatch, {"live_status": "post_live", "requested_formats": []})
+    res = YtDlpDownloader().download("u", tmp_path, "rekaman", 1080, lambda p: None, threading.Event())
+    assert res.path.exists()
+
+
+def test_post_live_failure_becomes_wait_error(monkeypatch, tmp_path):
+    install_fake_ytdlp(monkeypatch, {"live_status": "post_live", "requested_formats": []})
+    import yt_dlp  # modul tiruan
+
+    def boom(self, info, download=True):
+        raise _DownloadError("ERROR: fragment not found")
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "process_ie_result", boom)
+    with pytest.raises(DownloadFailedError) as ei:
+        YtDlpDownloader().download("u", tmp_path, "x", 1080, lambda p: None, threading.Event())
+    assert ei.value.wait and ei.value.retryable
+    assert "diproses YouTube" in str(ei.value)
+
+
+def test_429_is_wait_error(monkeypatch, tmp_path):
+    install_fake_ytdlp(monkeypatch, error="ERROR: HTTP Error 429: Too Many Requests")
+    with pytest.raises(DownloadFailedError) as ei:
+        YtDlpDownloader().download("u", tmp_path, "x", 1080, lambda p: None, threading.Event())
+    assert ei.value.wait

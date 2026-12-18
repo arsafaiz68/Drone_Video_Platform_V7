@@ -11,6 +11,8 @@ numpy>=1.26
 opencv-python>=4.9
 psutil>=5.9
 # --- modul Drone Video Downloader ---
-yt-dlp>=2025.1.1
+# [default] menyertakan yt-dlp-ejs (pemecah tantangan JS YouTube, butuh Node.js) — tanpa ini
+# sebagian format hilang & unduhan sering gagal HTTP 403.
+yt-dlp[default]>=2025.11.12
 # --- integrasi database Strategi (PostgreSQL, read-only) — driver pure-Python ---
 pg8000>=1.31

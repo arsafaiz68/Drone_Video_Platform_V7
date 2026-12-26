@@ -22,18 +22,21 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import routes_batch, routes_core, routes_final, routes_integration
+from .assistant import router as assistant_router
+from .assistant.service import Assistant
 from .compiler import router as compiler_router
 from .core.config import APP_NAME, APP_VERSION, FRONTEND_DIST, paths
 from .core.logging_setup import get_logger, setup_logging
 from .database import db
 from .downloader.router import DownloaderModule
-from .services import batch_service, export_service, hardware_service, integration_service
+from .services import batch_service, export_service, hardware_service
 from .services.timeline_service import NotFound, ValidationError
 from .workers import batch_worker
 
 log = get_logger("main")
 
 downloader_module = DownloaderModule()
+assistant = Assistant(downloader_module)  # Model Builder Assistant (automasi terjadwal)
 
 
 def bootstrap() -> dict:
@@ -57,17 +60,22 @@ async def lifespan(app: FastAPI):
     app.state.recovered = rec
     downloader_module.startup()
     # unduhan selesai -> batch Trimmer baru otomatis (bila diaktifkan di Pengaturan)
-    downloader_module.jobs.on_finished = integration_service.auto_batch_from_download
+    # batch milik Model Builder Assistant memakai profilnya sendiri; batch lain -> automasi Pengaturan
+    downloader_module.jobs.on_finished = assistant.on_download_finished
     if os.environ.get("ADT_DISABLE_WORKER") != "1":
         batch_worker.start()
+    if os.environ.get("ADT_DISABLE_ASSISTANT") != "1":
+        assistant.start()
     log.info("%s %s siap. Data: %s", APP_NAME, APP_VERSION, paths.data)
     yield
+    await assistant.stop()
     batch_worker.stop(wait=False)
     downloader_module.livedb.disconnect()
 
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=lifespan)
 app.state.downloader = downloader_module
+app.state.assistant = assistant
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -94,6 +102,7 @@ async def _vae(_: Request, exc: ValueError):
 
 app.include_router(downloader_module.router)      # harus sebelum router Trimmer (/api/...)
 app.include_router(routes_integration.router)
+app.include_router(assistant_router.router)      # Model Builder Assistant (/api/assistant/...)
 app.include_router(compiler_router.router)      # Drone Video Compiler (/api/compiler/...)
 app.include_router(routes_core.router)
 app.include_router(routes_batch.router)

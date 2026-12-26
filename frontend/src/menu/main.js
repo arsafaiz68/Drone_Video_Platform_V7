@@ -1,7 +1,9 @@
 import "./menu.css";
 import { initTheme } from "../shared/theme.js";
+import { initAssistant } from "../shared/assistant.js";
 
 initTheme();
+initAssistant({ alwaysShow: true }); // menu utama: monyet selalu tampil (tidur bila nonaktif)
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

@@ -36,6 +36,10 @@ class ExportError(Exception):
 
 # ====================================================================== parameter
 def output_dir_for(final: dict) -> Path:
+    from ..assistant.store import batch_output_dir
+    custom = batch_output_dir(final.get("batch_id"))  # batch Model Builder Assistant: folder per hari & simpul
+    if custom:
+        return custom
     st = db.get_settings()
     base = Path(st["output_dir"]) if st.get("output_dir") else paths.exports
     project = db.get("projects", final["project_id"]) or {}

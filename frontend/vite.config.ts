@@ -8,6 +8,7 @@ import { defineConfig } from "vite";
 //   /downloader/  Drone Video Downloader (React + TypeScript + Tailwind)
 //   /trimmer/     Drone Video Trimmer   (React)
 //   /compiler/    Drone Video Compiler  (React, editor multi-track bertema gelap)
+//   /assistant/   Model Builder Assistant — Pengaturan Automasi (widget monyet di semua halaman)
 // Setiap halaman memuat CSS-nya sendiri sehingga tampilan kedua modul tidak saling bertabrakan.
 const BACKEND = process.env.VITE_BACKEND_URL ?? "http://127.0.0.1:8000";
 
@@ -30,6 +31,7 @@ export default defineConfig({
         downloader: resolve(__dirname, "downloader/index.html"),
         trimmer: resolve(__dirname, "trimmer/index.html"),
         compiler: resolve(__dirname, "compiler/index.html"),
+        assistant: resolve(__dirname, "assistant/index.html"),
       },
     },
   },

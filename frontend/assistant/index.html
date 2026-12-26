@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Model Builder Assistant — Pengaturan Automasi</title>
+    <script>try{var t=localStorage.getItem("dvp-theme");if(t!=="dark")t="light";document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}</script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="top">
+        <div class="brand">
+          <a class="back" href="/" title="Kembali ke menu utama" aria-label="Kembali ke menu utama">‹</a>
+          <div>
+            <h1>Model Builder Assistant</h1>
+            <p>Automasi harian: ambil stream simpul dari database → unduh → analisis AI → hasil Trimmer</p>
+          </div>
+        </div>
+        <div class="status glass" id="hero-status"><span class="dot"></span>Memuat…</div>
+      </header>
+
+      <section class="glass card control" aria-label="Status automasi">
+        <div class="control-main">
+          <div id="ctl-text"><b>Memuat status…</b></div>
+          <div class="muted-sm" id="ctl-sub"></div>
+          <div id="day-status" class="day-status"></div>
+        </div>
+        <div class="control-btns">
+          <button type="button" class="btn" id="btn-run" title="Ambil hari data tertunda yang sudah lengkap tanpa menunggu jam pengambilan">Jalankan sekarang</button>
+          <button type="button" class="btn primary" id="btn-toggle">Aktifkan</button>
+        </div>
+      </section>
+
+      <form id="form" class="grid" novalidate>
+        <section class="glass card">
+          <h2><span class="num">1</span>Jadwal automasi harian</h2>
+          <p class="hint">Data satu hari penuh (00:00–23:59) diambil setelah berganti hari, misalnya data Kamis diambil
+            Jumat pukul 00:01. Kalau komputer mati pada jam itu, hari tersebut dikejar otomatis saat aplikasi menyala lagi.</p>
+          <div class="row">
+            <label>Tanggal data pertama<input type="date" name="schedule.start_date" /><small>kosong = kemarin</small></label>
+            <label>Jumlah hari<span class="suffix"><input type="number" name="schedule.days" min="1" max="31" step="1" required /><em>hari</em></span></label>
+            <label>Jam pengambilan<input type="time" name="schedule.run_time" required /><small>setelah berganti hari</small></label>
+          </div>
+          <div id="day-preview" class="day-preview"></div>
+        </section>
+
+        <section class="glass card">
+          <h2><span class="num">2</span>Sumber video — simpul</h2>
+          <p class="hint">Simpul diambil dari database livestream. Stream yang sudah pernah diambil Assistant tidak diunduh ulang.</p>
+          <div class="loc-tools">
+            <input type="search" id="loc-search" placeholder="Cari simpul…" aria-label="Cari simpul" />
+            <button type="button" class="btn sm" id="loc-all">Pilih semua yang tampil</button>
+            <button type="button" class="btn sm" id="loc-none">Kosongkan</button>
+          </div>
+          <div id="loc-list" class="loc-list"><p class="muted-sm">Memuat simpul…</p></div>
+          <div class="muted-sm" id="loc-count"></div>
+          <div class="row">
+            <label>Kualitas unduhan<select name="download.quality"><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
+            <label>Unduhan paralel<select name="download.parallel" id="sel-parallel"></select></label>
+          </div>
+        </section>
+
+        <section class="glass card">
+          <h2><span class="num">3</span>Folder per hari &amp; simpul</h2>
+          <p class="hint">Setiap hari dan simpul punya folder <b>unduhan</b> dan folder <b>hasil Trimmer</b> sendiri.
+            Semua folder wajib dipilih sebelum Assistant diaktifkan. Folder yang belum ada akan dibuat otomatis.</p>
+          <div class="fill-tools">
+            <button type="button" class="btn sm" data-fill="download">Isi folder unduhan dari folder induk…</button>
+            <button type="button" class="btn sm" data-fill="trimmer">Isi folder hasil Trimmer dari folder induk…</button>
+            <button type="button" class="btn sm ai" id="btn-ai-folders" title="Tulis instruksi bebas, Gemini menyusun pola foldernya">✨ Isi dengan AI…</button>
+            <label class="check sm"><input type="checkbox" id="fill-overwrite" /> Timpa yang sudah terisi</label>
+          </div>
+          <small class="muted-sm">Isi otomatis memakai pola <code>Folder induk / YYYY-MM-DD / Nama Simpul</code>; tiap sel tetap bisa diganti.</small>
+          <div id="folders" class="folders"></div>
+          <div id="folder-count" class="muted-sm"></div>
+        </section>
+
+        <section class="glass card">
+          <h2><span class="num">4</span>Proyek &amp; hasil Trimmer</h2>
+          <label>Proyek tujuan<select name="trimmer.project_id" id="sel-project"></select>
+            <small>Satu batch Trimmer per simpul per hari. Jenis lokasi dideteksi per video dari nama simpul.</small></label>
+          <label>Durasi tiap clip hasil: <output id="dur-out">30 detik</output>
+            <input type="range" name="trimmer.final_duration" id="dur-range" min="10" max="60" step="5" />
+            <span class="ticks"><i>10</i><i>20</i><i>30</i><i>40</i><i>50</i><i>60</i></span></label>
+          <div class="row">
+            <label>Mode perjalanan<select name="trimmer.trip_mode">
+              <option value="round_trip">Pergi dan kembali</option><option value="outbound">Pergi saja</option></select></label>
+            <label>Proses bersamaan<select name="trimmer.concurrency" id="sel-conc"></select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="trimmer.auto_start" /> Langsung mulai analisis AI setelah unduhan selesai</label>
+          <label class="check"><input type="checkbox" name="trimmer.auto_verify" /> Verifikasi otomatis &amp; ekspor ke folder hasil Trimmer</label>
+          <small class="muted-sm" id="verify-hint"></small>
+        </section>
+
+        <section class="glass card">
+          <h2><span class="num">5</span>Parameter analisis AI</h2>
+          <p class="hint">Hanya berlaku untuk batch buatan Assistant — Pengaturan Trimmer manual tidak berubah.</p>
+          <div class="row">
+            <label>Frame dianalisis / detik<input type="number" name="analysis.analysis_sample_fps" min="0.5" max="10" step="0.5" /></label>
+            <label>Lebar frame analisis<span class="suffix"><input type="number" name="analysis.analysis_width" min="160" max="960" step="32" /><em>px</em></span></label>
+            <label>Deteksi objek / detik<input type="number" name="analysis.detector_sample_fps" min="0.2" max="5" step="0.1" /></label>
+          </div>
+          <div class="row">
+            <label>Segmen minimum<span class="suffix"><input type="number" name="analysis.min_segment_seconds" min="1" max="30" step="0.5" /><em>dtk</em></span></label>
+            <label>Segmen maksimum<span class="suffix"><input type="number" name="analysis.max_segment_seconds" min="2" max="60" step="0.5" /><em>dtk</em></span></label>
+            <label>Porsi momen pendukung<span class="suffix"><input type="number" name="analysis.support_share" min="0" max="0.6" step="0.05" /><em>×</em></span></label>
+          </div>
+          <label class="check"><input type="checkbox" name="analysis.include_home_point" /> Sertakan footage Home Point</label>
+          <button type="button" class="btn sm" id="btn-trimmer-defaults">Salin dari Pengaturan Trimmer</button>
+        </section>
+
+        <section class="glass card">
+          <h2><span class="num">6</span>Model AI pengenalan titik per simpul</h2>
+          <p class="hint">Pilih model (file JSON hasil training) untuk setiap simpul. Bila model dipilih, jenis lokasi video
+            simpul itu mengikuti jenis model. “Ikuti model aktif” memakai model aktif di Trimmer → Model AI untuk jenis
+            lokasi yang terdeteksi dari nama simpul.</p>
+          <div id="models" class="models"></div>
+          <button type="button" class="btn sm ai" id="btn-ai-training">✨ Bantuan AI: analisis hasil training…</button>
+        </section>
+
+        <section class="glass card soon">
+          <h2><span class="num">7</span>Drone Video Compiler <span class="badge">Coming soon</span></h2>
+          <p class="hint">Penggabungan otomatis video hasil menjadi satu video final akan tersedia pada versi berikutnya.</p>
+        </section>
+
+        <div class="savebar glass">
+          <span id="save-msg" class="muted-sm" role="status"></span>
+          <button type="button" class="btn" id="btn-reset">Muat ulang</button>
+          <button type="submit" class="btn primary" id="btn-save">Simpan pengaturan</button>
+        </div>
+      </form>
+
+      <section class="glass card" id="ai-settings">
+        <h2><span class="num ai">AI</span>Asisten AI (Gemini)</h2>
+        <p class="hint">Dipakai tombol ✨ untuk mengisi folder dan menganalisis hasil training. Yang dikirim ke Google
+          hanya instruksi Anda, nama simpul &amp; tanggal, serta metrik training — tanpa video.</p>
+        <label>API key Gemini
+          <span class="pick"><input type="password" id="ai-key" autocomplete="off" placeholder="AIza…" />
+            <button type="button" class="btn sm" id="ai-key-clear">Hapus kunci</button></span>
+          <small id="ai-key-status">Buat kunci di Google AI Studio (aistudio.google.com/apikey). Kunci disimpan di komputer ini saja.</small></label>
+        <label>Daftar model</label>
+        <div id="ai-models" class="ai-models"></div>
+        <div class="pick ai-add">
+          <input type="text" id="ai-model-new" list="ai-model-list" placeholder="nama model, mis. gemini-2.5-flash" aria-label="Tambah model" />
+          <datalist id="ai-model-list"></datalist>
+          <button type="button" class="btn sm" id="ai-model-add">Tambah</button>
+          <button type="button" class="btn sm" id="ai-model-fetch" title="Ambil daftar model yang tersedia untuk API key ini">Ambil dari Gemini</button>
+        </div>
+        <div class="row">
+          <label>Model bawaan<select id="ai-default"></select></label>
+          <label>Kreativitas (temperature): <output id="ai-temp-out">0.2</output>
+            <input type="range" id="ai-temp" min="0" max="1" step="0.05" /></label>
+        </div>
+        <div class="ai-actions">
+          <span id="ai-msg" class="muted-sm" role="status"></span>
+          <button type="button" class="btn" id="ai-test">Uji koneksi</button>
+          <button type="button" class="btn primary" id="ai-save">Simpan pengaturan AI</button>
+        </div>
+      </section>
+
+      <dialog id="dlg-ai-folders" class="dlg">
+        <div class="dlg-body">
+          <h3>✨ Isi folder dengan AI</h3>
+          <p class="hint">Tulis cara penamaan folder dengan bahasa bebas. Gemini menyusun polanya lalu pola diterapkan ke
+            semua hari &amp; simpul. Hasil diisi ke tabel — periksa, lalu klik <b>Simpan pengaturan</b>.</p>
+          <textarea id="aif-text" rows="5" placeholder="Contoh: unduhan simpan di D:\Drone\Unduhan, dikelompokkan per bulan lalu tanggal (DD.MM.YYYY) lalu nama simpul tanpa awalan GT. Hasil Trimmer di E:\Hasil Clip per tanggal lalu simpul. Simpul pelabuhan unduhannya ke F:\Pelabuhan."></textarea>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="aif-dl" checked /> Folder unduhan</label>
+            <label class="check"><input type="checkbox" id="aif-tr" checked /> Folder hasil Trimmer</label>
+            <label class="check"><input type="checkbox" id="aif-over" /> Timpa yang sudah terisi</label>
+          </div>
+          <label>Model<select id="aif-model" class="ai-model-select"></select></label>
+          <div id="aif-result" class="ai-result"></div>
+          <div class="dlg-btns">
+            <button type="button" class="btn" data-close>Tutup</button>
+            <button type="button" class="btn primary ai" id="aif-run">Buat &amp; isi folder</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="dlg-ai-training" class="dlg wide">
+        <div class="dlg-body">
+          <h3>✨ Bantuan AI: analisis hasil training</h3>
+          <p class="hint">Gemini membaca metrik file JSON hasil training (akurasi, recall per titik, confusion, confidence per
+            video, sumber label) dan profil analisis Assistant, lalu memberi saran optimasi.</p>
+          <label>File hasil training yang dianalisis</label>
+          <div id="ait-files" class="ait-files"></div>
+          <label>Pertanyaan / fokus (opsional)
+            <textarea id="ait-q" rows="2" placeholder="mis. kenapa titik 2 sering salah? perlu tambah data apa?"></textarea></label>
+          <label>Model<select id="ait-model" class="ai-model-select"></select></label>
+          <div id="ait-result" class="ai-result"></div>
+          <div class="dlg-btns">
+            <button type="button" class="btn" data-close>Tutup</button>
+            <button type="button" class="btn" id="ait-apply" hidden>Terapkan saran parameter analisis</button>
+            <button type="button" class="btn primary ai" id="ait-run">Analisis</button>
+          </div>
+        </div>
+      </dialog>
+
+      <section class="glass card">
+        <div class="hist-head">
+          <h2>Riwayat siklus</h2>
+          <button type="button" class="btn sm" id="btn-reset-seen" title="Stream yang sudah diambil boleh diunduh lagi">Lupakan stream yang sudah diambil</button>
+        </div>
+        <div id="runs" class="runs"><p class="muted-sm">Belum ada siklus.</p></div>
+      </section>
+    </main>
+    <script type="module" src="/src/assistant/main.js"></script>
+  </body>
+</html>

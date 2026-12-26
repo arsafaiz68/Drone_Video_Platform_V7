@@ -22,6 +22,9 @@ DEFAULT_DATA_DIR = (Path(os.environ["ADT_DATA_DIR"]) if os.environ.get("ADT_DATA
 _DEFAULT_ORIGINS = [
     "http://localhost:5173", "http://127.0.0.1:5173",
     "http://localhost:8000", "http://127.0.0.1:8000",
+    # lingkungan Dev (worktree V7-dev): Vite 5174 + backend 8001
+    "http://localhost:5174", "http://127.0.0.1:5174",
+    "http://localhost:8001", "http://127.0.0.1:8001",
 ]
 
 if load_dotenv is not None:

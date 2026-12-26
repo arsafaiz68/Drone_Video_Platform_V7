@@ -25,6 +25,28 @@ Laporan WhatsApp ─► Downloader (parsing + unduh) ─► folder video + _info
 
 ---
 
+## Model Builder Assistant (automasi)
+
+Monyet hijau mengambang di pojok kanan bawah. Di menu utama monyet ini selalu tampil, dan tidur bila
+Assistant nonaktif. Di halaman lain monyet tampil hanya saat Assistant aktif. Klik monyet untuk melihat
+status proses dan tombol **Pengaturan automasi** (<http://127.0.0.1:8000/assistant/>).
+
+* **Jadwal harian**: tanggal data pertama, jumlah hari, dan jam pengambilan (bawaan 00:01). Data tanggal D
+  (00:00–23:59) diambil pada D+1 pukul 00:01, misalnya data Kamis diambil Jumat 00:01. Hari yang terlewat
+  dikejar otomatis, dan setelah hari terakhir Assistant tidur sendiri.
+* **Sumber**: simpul dari DB livestream. Stream yang sudah pernah diambil tidak diunduh ulang.
+* **Folder per hari & simpul**: setiap pasangan (hari, simpul) punya folder unduhan dan folder hasil Trimmer
+  sendiri, dan semuanya wajib dipilih sebelum Assistant aktif. Tombol "isi otomatis dari folder induk"
+  membuat pola `induk/YYYY-MM-DD/Simpul`.
+* **Trimmer**: proyek tujuan, slider durasi tiap clip (10–60 dtk), mode perjalanan, dan proses bersamaan.
+  Opsi **verifikasi otomatis**: semua kandidat AI diterima, lalu tiap video langsung diekspor ke folder
+  hasil Trimmer.
+* **Parameter AI & model titik per jenis simpul** berlaku **hanya** untuk batch buatan Assistant
+  (snapshot per siklus). Pengaturan Trimmer manual tidak berubah.
+* Compiler: *coming soon*.
+
+Konfigurasi & riwayat disimpan di `data/assistant/` (`config.json`, `state.json`). API: `/api/assistant/...`.
+
 ## 1. Aturan durasi Trimmer (penting)
 
 * **24 video = batas maksimal input** satu batch, bukan jumlah video yang digabung.

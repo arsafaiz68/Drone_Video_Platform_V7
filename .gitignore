@@ -26,6 +26,8 @@ data/models/dataset/
 data/downloader/logs/
 data/downloader/history/*
 data/downloader/livedb.json
+# Model Builder Assistant: jadwal, status & API key Gemini (rahasia)
+data/assistant/
 !data/**/.gitkeep
 
 # FFmpeg lokal & aset uji

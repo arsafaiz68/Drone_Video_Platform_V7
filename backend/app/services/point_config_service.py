@@ -94,3 +94,20 @@ def load_active_classifier(template_code: str) -> point_model.PointClassifier | 
                 log.warning("Config AI titik %s tidak dapat dimuat: %s", cfg["path"], e)
                 return None
         return _clf_cache[template_code][1]
+
+
+def load_classifier_by_id(model_id: int) -> point_model.PointClassifier | None:
+    """Model pengenalan titik tertentu (aktif atau tidak) — dipakai profil Model Builder Assistant."""
+    cfg = db.get("model_configurations", int(model_id))
+    if not cfg or cfg.get("kind") != "point_classifier" or not cfg.get("path") or not Path(cfg["path"]).is_file():
+        return None
+    key = (cfg["path"], Path(cfg["path"]).stat().st_mtime)
+    cache_key = f"id:{model_id}"
+    with _lock:
+        if _clf_cache.get(cache_key, (None,))[0] != key:
+            try:
+                _clf_cache[cache_key] = (key, point_model.PointClassifier.load(cfg["path"]))
+            except Exception as e:  # noqa: BLE001
+                log.warning("Config AI titik %s tidak dapat dimuat: %s", cfg["path"], e)
+                return None
+        return _clf_cache[cache_key][1]

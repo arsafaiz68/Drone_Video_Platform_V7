@@ -378,7 +378,8 @@ def select_for_final(final_id: int) -> dict:
     # konfigurasi lintasan batch hanya berlaku untuk video dengan template yang sama dengan batch
     custom = (batch or {}).get("route") if (batch or {}).get("template_code") == f["template_code"] else None
     route = resolve_route(tmpl, custom)
-    st = db.get_settings()
+    from ..assistant.store import batch_settings
+    st = batch_settings(f.get("batch_id"), db.get_settings())
     cands = gather_candidates_for_final(f)
     if f.get("source_video_id"):
         # skema per video: tepat satu footage per titik alur pemantauan (tanpa Home Point)

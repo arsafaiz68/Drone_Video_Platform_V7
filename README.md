@@ -35,13 +35,16 @@ status proses dan tombol **Pengaturan automasi** (<http://127.0.0.1:8000/assista
   (00:00–23:59) diambil pada D+1 pukul 00:01, misalnya data Kamis diambil Jumat 00:01. Hari yang terlewat
   dikejar otomatis, dan setelah hari terakhir Assistant tidur sendiri.
 * **Sumber**: simpul dari DB livestream. Stream yang sudah pernah diambil tidak diunduh ulang.
-* **Folder per hari & simpul**: setiap pasangan (hari, simpul) punya folder unduhan dan folder hasil Trimmer
-  sendiri, dan semuanya wajib dipilih sebelum Assistant aktif. Tombol "isi otomatis dari folder induk"
-  membuat pola `induk/YYYY-MM-DD/Simpul`.
+* **Folder output otomatis**: cukup pilih satu folder induk. Assistant membuat sendiri
+  `induk/YYYY-MM-DD/<Simpul>/Full Clip` (video utuh hasil unduhan) dan
+  `induk/YYYY-MM-DD/<Simpul>/Clipped` (hasil ekspor Trimmer).
 * **Trimmer**: proyek tujuan, slider durasi tiap clip (10–60 dtk), mode perjalanan, dan proses bersamaan.
   Opsi **verifikasi otomatis**: semua kandidat AI diterima, lalu tiap video langsung diekspor ke folder
-  hasil Trimmer.
-* **Parameter AI & model titik per jenis simpul** berlaku **hanya** untuk batch buatan Assistant
+  `Clipped`.
+* **Bantuan AI (Gemini)**: tombol ✨ menganalisis metrik file JSON hasil training dan menyarankan
+  perbaikan + parameter analisis. API key & daftar model diatur di bagian "Asisten AI (Gemini)"
+  (atau `GEMINI_API_KEY` di `backend/.env`); video dan bobot model tidak dikirim.
+* **Parameter AI & model titik per simpul** berlaku **hanya** untuk batch buatan Assistant
   (snapshot per siklus). Pengaturan Trimmer manual tidak berubah.
 * Compiler: *coming soon*.
 

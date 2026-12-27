@@ -3,10 +3,10 @@
 Siklus untuk satu tanggal data D (berjalan pada D+1 pukul ``run_time``, mis. Jumat 00:01 untuk Kamis):
   1. per simpul terpilih: ambil stream DB livestream tanggal D (00:00–23:59);
   2. buang stream yang sudah pernah diambil atau URL-nya tidak valid;
-  3. satu batch Downloader per simpul -> folder unduhan (D, simpul);
+  3. satu batch Downloader per simpul -> <induk>/<D>/<simpul>/Full Clip;
   4. unduhan selesai (hook downloader) -> batch Trimmer per simpul dengan profil Assistant -> analisis AI;
   5. analisis selesai -> video hasil dibuat; bila "verifikasi otomatis" aktif: semua kandidat AI
-     diverifikasi lalu diekspor ke folder hasil Trimmer (D, simpul).
+     diverifikasi lalu diekspor ke <induk>/<D>/<simpul>/Clipped.
 
 Hari yang terlewat (komputer mati pada jamnya) dikejar otomatis saat backend menyala lagi.
 Setelah semua hari diproses Assistant tidur sendiri; proses yang sudah berjalan tetap diselesaikan.
@@ -24,7 +24,7 @@ from ..database import db
 from ..services import batch_service, integration_service
 from ..services.timeline_service import NotFound
 from .store import (AUTO_PROJECT_NAME, ERROR_RETRY_MINUTES, ConfigError, data_dates, folder_for, iso,
-                    missing_folders, model_choice, now, parse_dt, run_at, store)
+                    location_label, missing_folders, model_choice, now, parse_dt, run_at, store)
 
 log = get_logger("assistant")
 
@@ -46,7 +46,7 @@ def livedb_item_to_entry(item: dict, index: int) -> dict:
 
 
 def _loc_name(cfg: dict, loc: int) -> str:
-    return cfg["sources"]["location_names"].get(str(loc)) or f"Simpul #{loc}"
+    return location_label(cfg, loc)
 
 
 class Assistant:
@@ -133,12 +133,8 @@ class Assistant:
     def validate_ready(self, cfg: dict, dates: list[str] | None = None) -> None:
         if not cfg["sources"]["location_ids"]:
             raise ConfigError("Pilih minimal satu simpul di Pengaturan Automasi.")
-        miss = missing_folders(cfg, dates)
-        if miss:
-            first = miss[0]
-            kind = "unduhan" if first["kind"] == "download" else "hasil Trimmer"
-            raise ConfigError(f"{len(miss)} folder belum dipilih (mis. folder {kind} {_loc_name(cfg, first['location_id'])}"
-                              f" tanggal {first['date']}). Lengkapi tabel folder per hari & simpul.")
+        if missing_folders(cfg, dates):
+            raise ConfigError("Folder output belum dipilih. Tentukan folder induk di Pengaturan Automasi.")
 
     def activate(self) -> dict:
         cfg = store.config()

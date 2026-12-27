@@ -1,4 +1,4 @@
-"""Model Builder Assistant: jadwal harian, folder per hari & simpul, DB livestream -> Downloader -> Trimmer,
+"""Model Builder Assistant: jadwal harian, folder otomatis per hari & simpul, DB livestream -> Downloader -> Trimmer,
 override AI, verifikasi & ekspor otomatis."""
 import asyncio
 import shutil
@@ -92,11 +92,7 @@ def _config(tmp_path, locs=(1,), start=None, days=1, **over):
     cfg["schedule"].update(start_date=start or YESTERDAY, days=days)
     cfg["sources"]["location_ids"] = list(locs)
     cfg["sources"]["location_names"] = {"1": "Pel. Merak", "2": "GT Cikatama"}
-    cfg = S.normalize_config(cfg)
-    for d in S.data_dates(cfg):
-        for loc in locs:
-            cfg["folders"].setdefault(d, {})[str(loc)] = {"download": str(tmp_path / "dl" / d / str(loc)),
-                                                          "trimmer": str(tmp_path / "hasil" / d / str(loc))}
+    cfg["output"]["root_dir"] = str(tmp_path / "out")
     for k, v in over.items():
         cfg[k].update(v)
     return S.store.save_config(cfg)
@@ -116,14 +112,18 @@ def test_normalize_config_validates(env):
                 {"analysis": {"min_segment_seconds": 20, "max_segment_seconds": 10}}):
         with pytest.raises(S.ConfigError):
             S.normalize_config(bad)
-    # folder di luar jadwal / simpul dibuang
-    c = S.normalize_config({"schedule": {"start_date": "2026-12-20", "days": 2}, "sources": {"location_ids": [1]},
-                            "folders": {"2026-12-21": {"1": {"download": "D:/a", "trimmer": ""}, "9": {"download": "x"}},
-                                        "2026-12-25": {"1": {"download": "D:/b"}}}})
-    assert c["folders"] == {"2026-12-21": {"1": {"download": "D:/a", "trimmer": ""}}}
+    # satu folder induk; subfolder <tanggal>/<simpul>/(Full Clip|Clipped) dibuat otomatis
+    c = S.normalize_config({"sources": {"location_ids": [1], "location_names": {"1": 'GT "A/B"'}},
+                            "output": {"root_dir": ' "D:\\Drone" '}, "folders": {"x": {}}})
+    assert c["output"] == {"root_dir": "D:\\Drone"} and "folders" not in c and S.missing_folders(c) == []
+    assert S.folder_for(c, "2026-12-24", 1, "download") == str(Path("D:\\Drone") / "2026-12-24" / "GT A B" / "Full Clip")
+    assert S.folder_for(c, "2026-12-24", 1, "trimmer").endswith("Clipped")
+    with pytest.raises(S.ConfigError, match="path lengkap"):
+        S.normalize_config({"output": {"root_dir": "Drone"}})
+    c = S.normalize_config({})
     # model per simpul: hanya simpul terpilih, kunci lama per jenis lokasi dibuang
     assert S.normalize_config({"sources": {"location_ids": [1, 2]}, "models": {"1": 5, "pelabuhan": 3}})["models"] == {"1": 5, "2": 0}
-    assert len(S.missing_folders(c)) == 3   # 20/12 unduh+hasil, 21/12 hasil
+    assert S.missing_folders(c) == [{"kind": "root"}] and S.folder_for(c, YESTERDAY, 1, "download") is None
 
 
 def test_daily_schedule_takes_previous_day_after_midnight(env):
@@ -150,7 +150,8 @@ def test_cycle_one_download_batch_per_location_into_its_folder(env, tmp_path):
     assert r["status"] == "downloading" and r["data_date"] == YESTERDAY and r["queued"] == 3 and r["invalid"] == 1
     b1, b2 = dl.jobs.created
     assert [e["id"] for e in b1.entries] == ["1", "2"] and [e["id"] for e in b2.entries] == ["4"]  # hari ini tidak ikut
-    assert b1.output_dir.endswith(str(Path("dl") / YESTERDAY / "1")) and b2.output_dir.endswith(str(Path(YESTERDAY) / "2"))
+    assert b1.output_dir == str(tmp_path / "out" / YESTERDAY / "Pel. Merak" / "Full Clip")
+    assert b2.output_dir == str(tmp_path / "out" / YESTERDAY / "GT Cikatama" / "Full Clip")
     assert b1.kw["conflict_behavior"] == "skip" and b1.kw["report_date"] == YESTERDAY
     assert dl.jobs.started == ["dl1", "dl2"]
     # hari sudah diproses -> tidak ada yang tertunda
@@ -159,14 +160,14 @@ def test_cycle_one_download_batch_per_location_into_its_folder(env, tmp_path):
     assert S.store.state()["days"][YESTERDAY]["status"] == "downloading"
 
 
-def test_activate_requires_locations_and_all_folders(env, tmp_path):
+def test_activate_requires_locations_and_output_folder(env, tmp_path):
     a = Assistant(FakeDl([]))
     with pytest.raises(S.ConfigError):
         a.activate()
     cfg = _config(tmp_path, locs=(1, 2), days=2)
-    cfg["folders"][S.data_dates(cfg)[1]]["2"]["trimmer"] = ""
+    cfg["output"]["root_dir"] = ""
     S.store.save_config(cfg)
-    with pytest.raises(S.ConfigError, match="1 folder belum dipilih"):
+    with pytest.raises(S.ConfigError, match="Folder output belum dipilih"):
         a.activate()
 
 
@@ -234,9 +235,9 @@ def test_download_finished_creates_trimmer_batch_with_profile(env, tmp_path, ass
     assert eff["analysis_sample_fps"] == 1.0 and eff["include_home_point"] and eff["export_crf"] == 16
     assert S.batch_settings(info["id"] + 999, base) == base
     assert S.batch_classifier(info["id"], "pelabuhan") is None  # -1 = tanpa model titik untuk simpul ini
-    # folder hasil Trimmer mengikuti tabel hari & simpul
+    # hasil Trimmer -> <induk>/<tanggal>/<simpul>/Clipped
     from app.services import export_service as E
-    assert E.output_dir_for({"batch_id": info["id"], "project_id": bt["project_id"]}) == tmp_path / "hasil" / YESTERDAY / "1"
+    assert E.output_dir_for({"batch_id": info["id"], "project_id": bt["project_id"]}) == tmp_path / "out" / YESTERDAY / "Pel. Merak" / "Clipped"
     assert a._project(S.store.config()["trimmer"])["id"] == info["project_id"]
 
 
@@ -251,7 +252,7 @@ def test_auto_verify_exports_to_trimmer_folder(env, tmp_path, assets, worker):
     wait_batch(bid)
     assert a.postprocess() == [bid] and a.postprocess() == []   # sekali saja
     E.wait_all(180)
-    out = list((tmp_path / "hasil" / YESTERDAY / "1").glob("*.mp4"))
+    out = list((tmp_path / "out" / YESTERDAY / "Pel. Merak" / "Clipped").glob("*.mp4"))
     assert len(out) == 1
     items = B.list_items(bid)
     assert items[0]["status"] == "done"                         # semua kandidat terverifikasi
@@ -300,9 +301,9 @@ def test_assistant_api(env, monkeypatch, tmp_path):
         assert c.put("/api/assistant/config", json={"config": cfg}).status_code == 400
         cfg["trimmer"]["final_duration"] = 20
         r = c.put("/api/assistant/config", json={"config": cfg}).json()
-        assert r["config"]["trimmer"]["final_duration"] == 20 and len(r["missing_folders"]) == 2
-        assert c.post("/api/assistant/activate").status_code == 400      # folder belum lengkap
-        cfg["folders"] = {YESTERDAY: {"1": {"download": str(tmp_path / "a"), "trimmer": str(tmp_path / "b")}}}
+        assert r["config"]["trimmer"]["final_duration"] == 20 and len(r["missing_folders"]) == 1
+        assert c.post("/api/assistant/activate").status_code == 400      # folder induk belum dipilih
+        cfg["output"] = {"root_dir": str(tmp_path / "out")}
         assert c.put("/api/assistant/config", json={"config": cfg}).json()["missing_folders"] == []
         opts = c.get("/api/assistant/options").json()
         assert opts["locations"][0]["name"] == "Pel. Merak" and opts["locations"][0]["template_code"] == "pelabuhan"

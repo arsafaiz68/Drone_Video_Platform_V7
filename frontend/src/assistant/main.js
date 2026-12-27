@@ -16,7 +16,6 @@ let defaults = null;
 let options = null;
 let selected = new Set();
 let names = {};
-let folders = {};
 let dirty = false;
 
 async function api(path, init = {}) {
@@ -90,7 +89,6 @@ function fillForm() {
   }
   selected = new Set(config.sources.location_ids);
   names = { ...names, ...config.sources.location_names };
-  folders = structuredClone(config.folders || {});
   modelChoice = { ...(config.models || {}) };
   $("models").innerHTML = "";
   renderLocations();
@@ -136,39 +134,35 @@ function renderLocations() {
   $("loc-count").textContent = `${selected.size} simpul dipilih`;
 }
 
-function cell(date, loc) {
-  return (folders[date] ??= {})[String(loc)] ??= { download: "", trimmer: "" };
-}
+const FOLDER_NAMES = { download: "Full Clip", trimmer: "Clipped" };
 
+/** Pratinjau struktur folder yang akan dibuat: <induk>/<tanggal>/<simpul>/(Full Clip|Clipped). */
 function renderFolders() {
   const box = $("folders");
+  const root = $("root-dir").value.trim().replace(/^"|"$/g, "").replace(/[\\/]+$/, "");
   const dates = scheduleDates();
   const locs = [...selected].sort((a, b) => locName(a).localeCompare(locName(b)));
-  if (!locs.length) {
-    box.innerHTML = `<p class="muted-sm">Pilih simpul terlebih dahulu.</p>`;
-    $("folder-count").textContent = "";
+  $("root-dir").classList.toggle("empty", !root);
+  if (!root) {
+    box.innerHTML = "";
+    $("folder-count").innerHTML = `<span class="warn">Folder induk belum dipilih.</span>`;
     return;
   }
-  let missing = 0;
-  box.innerHTML = dates.map((d) => `
-    <div class="fday">
-      <div class="fday-head"><b>Data ${esc(dayLabel(d))}</b><span class="muted-sm">diambil ${esc(runLabel(d))}</span></div>
-      <table><thead><tr><th>Simpul</th><th>Folder unduhan</th><th>Folder hasil Trimmer</th></tr></thead><tbody>
-      ${locs.map((loc) => {
-        const c = (folders[d] || {})[String(loc)] || {};
-        return `<tr><td class="fname">${esc(locName(loc))}</td>${["download", "trimmer"].map((k) => {
-          if (!c[k]) missing += 1;
-          return `<td><span class="pick"><input type="text" data-date="${d}" data-loc="${loc}" data-kind="${k}"
-            value="${esc(c[k] || "")}" placeholder="belum dipilih" class="${c[k] ? "" : "empty"}" aria-label="Folder ${k === "download" ? "unduhan" : "hasil Trimmer"} ${esc(locName(loc))} ${d}" />
-            <button type="button" class="btn sm" data-pick="${k}" data-date="${d}" data-loc="${loc}">Pilih…</button></span></td>`;
-        }).join("")}</tr>`;
-      }).join("")}
-      </tbody></table>
-    </div>`).join("");
-  const total = dates.length * locs.length * 2;
-  $("folder-count").innerHTML = missing
-    ? `<span class="warn">${missing} dari ${total} folder belum dipilih.</span>`
-    : `Semua ${total} folder sudah dipilih.`;
+  if (!locs.length) {
+    box.innerHTML = "";
+    $("folder-count").textContent = "Pilih simpul untuk melihat pratinjau folder.";
+    return;
+  }
+  const sep = root.includes("/") && !root.includes("\\") ? "/" : "\\";
+  const MAX_DAYS_SHOWN = 2;
+  box.innerHTML = `<div class="ftree-root">${esc(root)}${sep}</div>` + dates.slice(0, MAX_DAYS_SHOWN).map((d) => `
+    <div class="ftree-day"><span>📁 ${esc(d)}</span><small class="muted-sm">data ${esc(dayLabel(d))}</small>
+      ${locs.map((loc) => `<div class="ftree-loc">📁 ${esc(safeName(locName(loc)))}
+        <div class="ftree-leaf">📁 ${FOLDER_NAMES.download} <small>video utuh hasil unduhan</small></div>
+        <div class="ftree-leaf">📁 ${FOLDER_NAMES.trimmer} <small>hasil Trimmer</small></div></div>`).join("")}
+    </div>`).join("")
+    + (dates.length > MAX_DAYS_SHOWN ? `<div class="ftree-more muted-sm">… dan ${dates.length - MAX_DAYS_SHOWN} hari lainnya dengan susunan yang sama</div>` : "");
+  $("folder-count").textContent = `${dates.length} hari × ${locs.length} simpul — ${dates.length * locs.length * 2} folder dibuat otomatis saat dijalankan.`;
 }
 
 /** Pilihan model per simpul (disimpan saat daftar simpul berubah agar tidak hilang). */
@@ -224,14 +218,6 @@ function readForm() {
   }
   c.sources.location_ids = [...selected];
   c.sources.location_names = Object.fromEntries([...selected].map((id) => [String(id), locName(id)]));
-  const dates = new Set(scheduleDates());
-  c.folders = {};
-  for (const [d, row] of Object.entries(folders)) {
-    if (!dates.has(d)) continue;
-    for (const [loc, v] of Object.entries(row)) {
-      if (selected.has(Number(loc)) && (v.download || v.trimmer)) (c.folders[d] ??= {})[loc] = { ...v };
-    }
-  }
   captureModels();
   c.models = Object.fromEntries([...selected].map((id) => [String(id), modelChoice[String(id)] ?? 0]));
   return c;
@@ -256,7 +242,7 @@ function renderStatus(s) {
   const parts = [];
   if (s.enabled && s.next_run_at) parts.push(`Pengambilan berikutnya ${fmtTime(s.next_run_at)}`);
   if (s.last_run_at) parts.push(`terakhir ${fmtTime(s.last_run_at)}`);
-  if (s.missing_folders) parts.push(`${s.missing_folders} folder belum dipilih`);
+  if (s.missing_folders) parts.push("folder output belum dipilih");
   if (s.db_state && s.db_state !== "connected") parts.push("database livestream tidak terhubung");
   $("ctl-sub").textContent = parts.join(" · ");
   $("day-status").innerHTML = (s.days || []).map((d) => {
@@ -315,7 +301,7 @@ async function save() {
     const r = await api("/api/assistant/config", { method: "PUT", body: JSON.stringify({ config: readForm() }) });
     config = r.config;
     fillForm();
-    showMsg(r.missing_folders.length ? `Tersimpan — ${r.missing_folders.length} folder belum dipilih.` : "Pengaturan tersimpan.",
+    showMsg(r.missing_folders.length ? "Tersimpan — folder output belum dipilih." : "Pengaturan tersimpan.",
       r.missing_folders.length > 0);
     window.dispatchEvent(new Event("mba-refresh"));
     return true;
@@ -333,9 +319,8 @@ async function pickFolder(initial) {
 form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
 form.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.dataset.kind) {
-    cell(t.dataset.date, t.dataset.loc)[t.dataset.kind] = t.value.trim();
-    t.classList.toggle("empty", !t.value.trim());
+  if (t.name === "output.root_dir") {
+    renderFolders();
   } else if (t.name?.startsWith("schedule.")) {
     renderSchedule();
   } else if (t.name === "trimmer.final_duration" || t.name === "trimmer.auto_verify") {
@@ -368,46 +353,18 @@ $("loc-all").addEventListener("click", () => {
 $("loc-none").addEventListener("click", () => { selected.clear(); renderLocations(); renderFolders(); renderModels(); markDirty(); });
 $("btn-reset").addEventListener("click", () => load().catch((e) => showMsg(e.message, true)));
 
-$("folders").addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-pick]");
-  if (!b) return;
-  const c = cell(b.dataset.date, b.dataset.loc);
+$("btn-root-pick").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
   try {
     b.disabled = true;
-    const path = await pickFolder(c[b.dataset.pick]);
-    if (path) { c[b.dataset.pick] = path; renderFolders(); markDirty(); }
+    const path = await pickFolder($("root-dir").value.trim() || options.default_output_dir);
+    if (path) { $("root-dir").value = path; renderFolders(); markDirty(); }
   } catch (err) {
     showMsg(err.message, true);
   } finally {
     b.disabled = false;
   }
 });
-
-document.querySelectorAll("button[data-fill]").forEach((b) => b.addEventListener("click", async () => {
-  const kind = b.dataset.fill;
-  if (!selected.size) { showMsg("Pilih simpul terlebih dahulu.", true); return; }
-  try {
-    const base = await pickFolder(kind === "download" ? options.default_output_dir : null);
-    if (!base) return;
-    const sep = base.includes("\\") ? "\\" : "/";
-    const root = base.replace(/[\\/]+$/, "");
-    const overwrite = $("fill-overwrite").checked;
-    let n = 0;
-    for (const d of scheduleDates()) {
-      for (const loc of selected) {
-        const c = cell(d, loc);
-        if (c[kind] && !overwrite) continue;
-        c[kind] = [root, d, safeName(locName(loc))].join(sep);
-        n += 1;
-      }
-    }
-    renderFolders();
-    markDirty();
-    showMsg(`${n} folder ${kind === "download" ? "unduhan" : "hasil Trimmer"} diisi dari ${root}. Simpan untuk menerapkan.`);
-  } catch (err) {
-    showMsg(err.message, true);
-  }
-}));
 
 $("btn-trimmer-defaults").addEventListener("click", async () => {
   try {
@@ -496,8 +453,6 @@ initAi({
   dates: scheduleDates,
   location: (id) => (options?.locations || []).find((l) => l.id === Number(id)) || {},
   locName,
-  cell,
-  renderFolders,
   markDirty,
   showMsg,
   options: () => options || {},

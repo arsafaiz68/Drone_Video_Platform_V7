@@ -1,15 +1,12 @@
 """Bantuan AI Model Builder Assistant lewat Gemini API (Google AI Studio).
 
-Dua tugas:
-* ``suggest_folders`` — operator menulis instruksi bebas ("unduhan di D:\\Drone\\<bulan>\\<tanggal>\\<simpul>"),
-  Gemini mengembalikan POLA folder (placeholder + aturan per jenis / simpul), lalu pola dikembangkan di sini
-  untuk setiap (hari, simpul). Gemini tidak pernah diminta menulis ratusan path satu per satu.
+Tugas:
 * ``training_advice`` — metrik file JSON hasil training (akurasi, recall per titik, confusion, confidence
   per video, sumber label) + profil analisis Assistant dianalisis Gemini menjadi saran optimasi.
 
 API key & daftar model diatur di halaman Pengaturan Automasi (disimpan di ``data/assistant/ai.json``,
 tidak pernah dikirim balik ke browser) atau lewat ``GEMINI_API_KEY`` di ``backend/.env``.
-Yang dikirim ke Google: instruksi operator, nama simpul & tanggal, dan metrik training — tanpa video.
+Yang dikirim ke Google: pertanyaan operator, nama simpul, dan metrik training — tanpa video & bobot model.
 """
 from __future__ import annotations
 
@@ -17,14 +14,12 @@ import json
 import os
 import re
 import threading
-from datetime import date
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from ..core.logging_setup import get_logger
-from ..core.templates_config import all_templates
 from .store import ANALYSIS_KEYS, store
 
 log = get_logger("assistant.ai")
@@ -33,11 +28,6 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"]
 TIMEOUT = httpx.Timeout(120.0, connect=15.0)
 MAX_MODELS = 30
-
-HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
-BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
-         "November", "Desember"]
-PLACEHOLDERS = ("tanggal", "yyyy", "mm", "dd", "bulan", "bulan3", "hari", "simpul", "jenis", "id")
 
 _transport: httpx.BaseTransport | None = None  # diganti pada pengujian (httpx.MockTransport)
 _lock = threading.Lock()
@@ -217,109 +207,7 @@ def test_connection(model: str | None = None) -> dict:
     return {"ok": bool(isinstance(data, dict) and data.get("ok")), "model": used}
 
 
-# ====================================================================== tugas 1: isi folder
-_BAD_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')
-
-
-def _safe_component(s: str) -> str:
-    s = _BAD_CHARS.sub(" ", str(s)).replace("/", " ").replace("\\", " ")
-    return re.sub(r"\s+", " ", s).strip().rstrip(". ") or "_"
-
-
-def expand_pattern(pattern: str, d: str, loc: dict, aliases: dict) -> str | None:
-    """Kembangkan pola folder untuk satu (tanggal, simpul). None bila hasilnya bukan path absolut Windows."""
-    if not pattern or not str(pattern).strip():
-        return None
-    dt = date.fromisoformat(d)
-    values = {
-        "tanggal": d, "yyyy": f"{dt.year:04d}", "mm": f"{dt.month:02d}", "dd": f"{dt.day:02d}",
-        "bulan": BULAN[dt.month - 1], "bulan3": BULAN[dt.month - 1][:3], "hari": HARI[dt.weekday()],
-        "simpul": aliases.get(str(loc["id"])) or loc["name"], "jenis": loc.get("template_name") or "Lainnya",
-        "id": str(loc["id"]),
-    }
-    raw = str(pattern).strip().strip('"').replace("/", "\\")
-    m = re.match(r"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+\\?)", raw)
-    if not m:
-        return None
-    root, rest = m.group(1), raw[m.end():]
-    parts = []
-    for comp in rest.split("\\"):
-        if not comp:
-            continue
-        comp = re.sub(r"\{(\w+)\}", lambda x: values.get(x.group(1).lower(), x.group(0)), comp)
-        comp = re.sub(r"\{\w+\}", "", comp)  # placeholder tak dikenal dibuang
-        parts.append(_safe_component(comp))
-    return str(PureWindowsPath(root, *parts))
-
-
-FOLDER_SYSTEM = """Anda asisten konfigurasi folder untuk aplikasi Drone Video Platform (Windows).
-Tugas: ubah instruksi operator menjadi POLA folder Windows untuk dua jenis folder:
-- "download": folder hasil unduhan video per hari & simpul
-- "trimmer": folder video hasil Trimmer (clip) per hari & simpul
-Placeholder yang tersedia (pakai kurung kurawal): {tanggal}=YYYY-MM-DD, {yyyy}, {mm}, {dd}, {bulan}=nama bulan
-Indonesia (Januari..), {bulan3}=3 huruf (Jan..), {hari}=nama hari (Senin..), {simpul}=nama simpul (atau alias),
-{jenis}=jenis lokasi (Pelabuhan, Gerbang Tol, ...), {id}=id simpul.
-Aturan: pola harus path absolut Windows (mis. D:\\Drone\\{tanggal}\\{simpul}). Jangan menebak drive yang tidak
-disebut operator: bila operator tidak menyebut folder induk untuk salah satu jenis, pakai folder induk yang
-disebut untuk jenis lainnya dengan subfolder yang masuk akal, atau kosongkan ("") bila tidak ada petunjuk sama sekali.
-Gunakan "by_template" (kunci = kode jenis) atau "by_location" (kunci = id simpul) hanya bila operator meminta
-aturan berbeda per jenis / simpul. Gunakan "aliases" bila operator meminta nama folder simpul yang berbeda dari
-nama aslinya (mis. tanpa awalan "GT"). Jawab HANYA JSON dengan bentuk:
-{"download": {"default": "...", "by_template": {}, "by_location": {}},
- "trimmer": {"default": "...", "by_template": {}, "by_location": {}},
- "aliases": {}, "notes": "penjelasan singkat bahasa Indonesia"}"""
-
-
-def suggest_folders(instruction: str, dates: list[str], locations: list[dict], kinds: list[str],
-                    examples: list[dict] | None = None, model: str | None = None) -> dict:
-    instruction = (instruction or "").strip()
-    if not instruction:
-        raise AiError("Tulis instruksi folder terlebih dahulu.")
-    if not dates or not locations:
-        raise AiError("Pilih simpul dan jadwal hari terlebih dahulu.")
-    kinds = [k for k in kinds or ["download", "trimmer"] if k in ("download", "trimmer")] or ["download", "trimmer"]
-    names = {t["code"]: t["name"] for t in all_templates()}
-    locs = [{"id": int(l["id"]), "name": str(l["name"]), "template_code": l.get("template_code"),
-             "template_name": l.get("template_name") or names.get(l.get("template_code"))} for l in locations]
-    ctx = {
-        "instruksi_operator": instruction,
-        "jenis_folder_diminta": kinds,
-        "hari_data": [{"tanggal": d, "hari": HARI[date.fromisoformat(d).weekday()]} for d in dates[:5]]
-                     + ([{"catatan": f"... total {len(dates)} hari s.d. {dates[-1]}"}] if len(dates) > 5 else []),
-        "simpul": [{"id": l["id"], "nama": l["name"], "jenis_kode": l["template_code"], "jenis": l["template_name"]}
-                   for l in locs],
-        "kode_jenis_tersedia": names,
-        "contoh_folder_yang_sudah_diisi_operator": (examples or [])[:6],
-    }
-    data, used = generate_json(FOLDER_SYSTEM, json.dumps(ctx, ensure_ascii=False, indent=1), model)
-    if not isinstance(data, dict):
-        raise AiError("Format jawaban Gemini tidak dikenali.", 502)
-    aliases = {str(k): _safe_component(v) for k, v in (data.get("aliases") or {}).items() if v}
-    folders: dict[str, dict[str, dict[str, str]]] = {}
-    invalid = 0
-    for kind in kinds:
-        rule = data.get(kind) or {}
-        if isinstance(rule, str):
-            rule = {"default": rule}
-        for loc in locs:
-            pat = ((rule.get("by_location") or {}).get(str(loc["id"]))
-                   or (rule.get("by_template") or {}).get(loc["template_code"] or "")
-                   or rule.get("default"))
-            for d in dates:
-                path = expand_pattern(pat, d, loc, aliases) if pat else None
-                if pat and not path:
-                    invalid += 1
-                if path:
-                    folders.setdefault(d, {}).setdefault(str(loc["id"]), {})[kind] = path
-    filled = sum(len(c) for row in folders.values() for c in row.values())
-    if not filled:
-        hint = str(data.get("notes") or "") or "Sebutkan folder induk (mis. D:\\Drone) di instruksi."
-        raise AiError("Gemini tidak menghasilkan pola folder yang dapat dipakai. " + hint, 422)
-    return {"folders": folders, "filled": filled, "invalid": invalid, "notes": str(data.get("notes") or ""),
-            "patterns": {k: data.get(k) for k in kinds}, "aliases": aliases, "model": used}
-
-
-# ====================================================================== tugas 2: analisis hasil training
+# ====================================================================== analisis hasil training
 def _training_summary(cfg_row: dict) -> dict:
     path = Path(cfg_row.get("path") or "")
     out: dict[str, Any] = {"file": path.name, "terdaftar_aktif": bool(cfg_row.get("enabled"))}

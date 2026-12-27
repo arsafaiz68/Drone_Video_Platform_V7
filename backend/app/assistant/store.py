@@ -3,8 +3,10 @@
 Jadwal HARIAN: Assistant memproses ``days`` hari data mulai ``start_date``. Data tanggal D diambil
 setelah berganti hari, yaitu pada D+1 pukul ``run_time`` (bawaan 00:01), mencakup D 00:00–23:59.
 
-Setiap pasangan (hari data, simpul) punya folder unduhan dan folder hasil Trimmer sendiri
-(``folders[tanggal][id_simpul] = {"download": ..., "trimmer": ...}``).
+Folder dibuat otomatis di bawah satu folder induk (``output.root_dir``)::
+
+    <root>/<YYYY-MM-DD>/<nama simpul>/Full Clip   <- hasil unduhan (video utuh)
+    <root>/<YYYY-MM-DD>/<nama simpul>/Clipped     <- hasil ekspor Trimmer
 
 Semua disimpan sebagai JSON di ``<data>/assistant`` (ikut ``ADT_DATA_DIR``). Modul ini tidak bergantung
 pada modul downloader agar worker analisis & ekspor dapat memakai override tanpa impor melingkar.
@@ -32,6 +34,8 @@ MAX_RUNS = 60
 MAX_SEEN = 20000
 MAX_DAYS = 31
 ERROR_RETRY_MINUTES = 15
+FOLDER_NAMES = {"download": "Full Clip", "trimmer": "Clipped"}
+_BAD_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')
 
 # Kunci pengaturan analisis yang boleh dioverride Assistant (sama dengan Pengaturan Trimmer)
 ANALYSIS_KEYS = {
@@ -56,7 +60,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "location_names": {},      # cache nama untuk tampilan {id: nama}
     },
     "download": {"quality": 1080, "parallel": 3},
-    "folders": {},                 # {"YYYY-MM-DD": {"<id simpul>": {"download": path, "trimmer": path}}}
+    "output": {"root_dir": ""},    # folder induk; subfolder hari/simpul/Full Clip|Clipped dibuat otomatis
     "trimmer": {
         "project_id": 0,           # 0 = proyek "Model Builder Assistant" (dibuat otomatis)
         "final_duration": 30,
@@ -144,27 +148,37 @@ def run_at(cfg: dict, data_date: str) -> datetime:
 
 
 def missing_folders(cfg: dict, dates: list[str] | None = None) -> list[dict]:
-    """Pasangan (hari, simpul) yang folder unduhan / hasil Trimmer-nya belum dipilih."""
-    out = []
-    for d in dates or data_dates(cfg):
-        for loc in cfg["sources"]["location_ids"]:
-            cell = (cfg.get("folders") or {}).get(d, {}).get(str(loc)) or {}
-            for kind in ("download", "trimmer"):
-                if not str(cell.get(kind) or "").strip():
-                    out.append({"date": d, "location_id": loc, "kind": kind})
-    return out
+    """Kosong bila folder induk sudah ditentukan; selain itu satu entri ``{"kind": "root"}``."""
+    return [] if root_dir(cfg) else [{"kind": "root"}]
+
+
+def root_dir(cfg: dict) -> str | None:
+    return str((cfg.get("output") or {}).get("root_dir") or "").strip().strip('"') or None
+
+
+def safe_name(s: Any) -> str:
+    """Nama aman untuk satu komponen folder Windows."""
+    s = _BAD_CHARS.sub(" ", str(s)).replace("/", " ").replace("\\", " ")
+    return re.sub(r"\s+", " ", s).strip().rstrip(". ") or "_"
+
+
+def location_label(cfg: dict, loc: int) -> str:
+    return (cfg.get("sources") or {}).get("location_names", {}).get(str(loc)) or f"Simpul {loc}"
 
 
 def folder_for(cfg: dict, data_date: str, loc: int, kind: str) -> str | None:
-    v = ((cfg.get("folders") or {}).get(data_date, {}).get(str(loc)) or {}).get(kind)
-    return (str(v).strip() or None) if v else None
+    """<root>/<tanggal>/<simpul>/(Full Clip|Clipped) — None bila folder induk belum ditentukan."""
+    root = root_dir(cfg)
+    if not root:
+        return None
+    return str(Path(root) / data_date / safe_name(location_label(cfg, loc)) / FOLDER_NAMES[kind])
 
 
 # ====================================================================== validasi
 def _deep_merge(base: dict, extra: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (extra or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("location_names", "models", "folders"):
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("location_names", "models"):
             out[k] = _deep_merge(out[k], v)
         else:
             out[k] = copy.deepcopy(v)
@@ -207,19 +221,10 @@ def normalize_config(raw: dict) -> dict:
         raise ConfigError("Kualitas unduhan harus 480, 720, atau 1080.")
     c["download"] = {"quality": int(d.get("quality") or 1080), "parallel": max(1, min(int(d.get("parallel") or 3), 3))}
 
-    # folder hanya untuk hari & simpul yang ada di jadwal (sisa jadwal lama dibuang)
-    dates, locs = set(data_dates(c)), {str(x) for x in src["location_ids"]}
-    folders = {}
-    for dd, row in (c.get("folders") or {}).items():
-        if dd not in dates or not isinstance(row, dict):
-            continue
-        for loc, cell in row.items():
-            if str(loc) not in locs or not isinstance(cell, dict):
-                continue
-            clean = {k: str(cell.get(k) or "").strip().strip('"') for k in ("download", "trimmer")}
-            if any(clean.values()):
-                folders.setdefault(dd, {})[str(loc)] = clean
-    c["folders"] = folders
+    root = root_dir(c)
+    if root and not re.match(r"^([A-Za-z]:[\\/]|\\\\)", root):
+        raise ConfigError("Folder output harus path lengkap, mis. D:\\Drone\\Assistant.")
+    c["output"] = {"root_dir": root or ""}
 
     t = c["trimmer"]
     for k in [k for k in t if k not in DEFAULT_CONFIG["trimmer"]]:

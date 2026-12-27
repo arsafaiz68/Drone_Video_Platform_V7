@@ -1,7 +1,6 @@
 /**
  * Bantuan AI (Gemini) di halaman Pengaturan Automasi:
  *   - pengaturan API key & daftar model
- *   - ✨ isi folder per hari & simpul dari instruksi bebas
  *   - ✨ analisis hasil training + saran parameter analisis
  * Halaman utama (main.js) memberikan akses ke state lewat `ctx`.
  */
@@ -139,60 +138,6 @@ export function initAi(ctx) {
       msg($("ai-msg"), r.ok ? `Terhubung ke Gemini (${r.model}).` : `Gemini menjawab, tetapi tidak sesuai (${r.model}).`, !r.ok);
     } catch (err) {
       msg($("ai-msg"), err.message, true);
-    } finally { busy(b, false); }
-  });
-
-  // ---------------- ✨ isi folder
-  $("btn-ai-folders").addEventListener("click", () => {
-    if (needKey()) return;
-    if (!ctx.selected().size) { ctx.showMsg("Pilih simpul terlebih dahulu.", true); return; }
-    $("aif-result").innerHTML = "";
-    openDialog("dlg-ai-folders");
-  });
-  $("aif-run").addEventListener("click", async (e) => {
-    const b = e.currentTarget;
-    const kinds = [$("aif-dl").checked && "download", $("aif-tr").checked && "trimmer"].filter(Boolean);
-    if (!kinds.length) { msg($("aif-result"), "Pilih minimal satu jenis folder.", true); return; }
-    const dates = ctx.dates();
-    const locs = [...ctx.selected()].map((id) => {
-      const l = ctx.location(id);
-      return { id, name: ctx.locName(id), template_code: l.template_code || null };
-    });
-    // beberapa contoh folder yang sudah diisi operator membantu Gemini meniru gaya penamaan
-    const examples = [];
-    for (const d of dates) for (const l of locs) {
-      const c = ctx.cell(d, l.id);
-      if ((c.download || c.trimmer) && examples.length < 6) examples.push({ tanggal: d, simpul: l.name, ...c });
-    }
-    busy(b, true, "Gemini menyusun pola…");
-    try {
-      const r = await api("/folders", { method: "POST", body: JSON.stringify({
-        instruction: $("aif-text").value, dates, locations: locs, kinds, examples, model: $("aif-model").value }) });
-      const over = $("aif-over").checked;
-      let n = 0, kept = 0;
-      for (const [d, row] of Object.entries(r.folders)) {
-        for (const [loc, vals] of Object.entries(row)) {
-          const c = ctx.cell(d, loc);
-          for (const [k, v] of Object.entries(vals)) {
-            if (c[k] && !over) { kept += 1; continue; }
-            c[k] = v;
-            n += 1;
-          }
-        }
-      }
-      ctx.renderFolders();
-      if (n) ctx.markDirty();
-      const pat = Object.entries(r.patterns || {}).map(([k, p]) => {
-        const rule = typeof p === "string" ? { default: p } : (p || {});
-        const extra = Object.keys(rule.by_template || {}).length + Object.keys(rule.by_location || {}).length;
-        return `<li><b>${k === "download" ? "Unduhan" : "Hasil Trimmer"}:</b> <code>${esc(rule.default || "–")}</code>${extra ? ` + ${extra} aturan khusus` : ""}</li>`;
-      }).join("");
-      $("aif-result").innerHTML = `<p><b>${n} folder diisi</b>${kept ? `, ${kept} yang sudah terisi dibiarkan` : ""}${r.invalid ? `, ${r.invalid} pola tidak valid dilewati` : ""}
-        · model ${esc(r.model)}.</p><ul>${pat}</ul>${r.notes ? `<p class="muted-sm">${esc(r.notes)}</p>` : ""}
-        <p class="muted-sm">Periksa tabel folder, lalu klik <b>Simpan pengaturan</b>.</p>`;
-      ctx.showMsg(`${n} folder diisi oleh AI. Periksa lalu simpan.`);
-    } catch (err) {
-      msg($("aif-result"), err.message, true);
     } finally { busy(b, false); }
   });
 

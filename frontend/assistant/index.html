@@ -62,17 +62,14 @@
         </section>
 
         <section class="glass card">
-          <h2><span class="num">3</span>Folder per hari &amp; simpul</h2>
-          <p class="hint">Setiap hari dan simpul punya folder <b>unduhan</b> dan folder <b>hasil Trimmer</b> sendiri.
-            Semua folder wajib dipilih sebelum Assistant diaktifkan. Folder yang belum ada akan dibuat otomatis.</p>
-          <div class="fill-tools">
-            <button type="button" class="btn sm" data-fill="download">Isi folder unduhan dari folder induk…</button>
-            <button type="button" class="btn sm" data-fill="trimmer">Isi folder hasil Trimmer dari folder induk…</button>
-            <button type="button" class="btn sm ai" id="btn-ai-folders" title="Tulis instruksi bebas, Gemini menyusun pola foldernya">✨ Isi dengan AI…</button>
-            <label class="check sm"><input type="checkbox" id="fill-overwrite" /> Timpa yang sudah terisi</label>
-          </div>
-          <small class="muted-sm">Isi otomatis memakai pola <code>Folder induk / YYYY-MM-DD / Nama Simpul</code>; tiap sel tetap bisa diganti.</small>
-          <div id="folders" class="folders"></div>
+          <h2><span class="num">3</span>Folder output</h2>
+          <p class="hint">Cukup pilih satu folder induk. Assistant membuat sendiri subfolder per <b>hari</b> dan per
+            <b>simpul</b>, masing-masing berisi <b>Full Clip</b> (video utuh hasil unduhan) dan <b>Clipped</b>
+            (video hasil Trimmer).</p>
+          <label>Folder induk
+            <span class="pick"><input type="text" name="output.root_dir" id="root-dir" placeholder="mis. D:\Drone\Model Builder" />
+              <button type="button" class="btn sm" id="btn-root-pick">Pilih…</button></span></label>
+          <div id="folders" class="ftree"></div>
           <div id="folder-count" class="muted-sm"></div>
         </section>
 
@@ -89,7 +86,7 @@
             <label>Proses bersamaan<select name="trimmer.concurrency" id="sel-conc"></select></label>
           </div>
           <label class="check"><input type="checkbox" name="trimmer.auto_start" /> Langsung mulai analisis AI setelah unduhan selesai</label>
-          <label class="check"><input type="checkbox" name="trimmer.auto_verify" /> Verifikasi otomatis &amp; ekspor ke folder hasil Trimmer</label>
+          <label class="check"><input type="checkbox" name="trimmer.auto_verify" /> Verifikasi otomatis &amp; ekspor ke folder Clipped</label>
           <small class="muted-sm" id="verify-hint"></small>
         </section>
 
@@ -133,7 +130,7 @@
 
       <section class="glass card" id="ai-settings">
         <h2><span class="num ai">AI</span>Asisten AI (Gemini)</h2>
-        <p class="hint">Dipakai tombol ✨ untuk mengisi folder dan menganalisis hasil training. Yang dikirim ke Google
+        <p class="hint">Dipakai tombol ✨ untuk menganalisis hasil training. Yang dikirim ke Google
           hanya instruksi Anda, nama simpul &amp; tanggal, serta metrik training — tanpa video.</p>
         <label>API key Gemini
           <span class="pick"><input type="password" id="ai-key" autocomplete="off" placeholder="AIza…" />
@@ -158,26 +155,6 @@
           <button type="button" class="btn primary" id="ai-save">Simpan pengaturan AI</button>
         </div>
       </section>
-
-      <dialog id="dlg-ai-folders" class="dlg">
-        <div class="dlg-body">
-          <h3>✨ Isi folder dengan AI</h3>
-          <p class="hint">Tulis cara penamaan folder dengan bahasa bebas. Gemini menyusun polanya lalu pola diterapkan ke
-            semua hari &amp; simpul. Hasil diisi ke tabel — periksa, lalu klik <b>Simpan pengaturan</b>.</p>
-          <textarea id="aif-text" rows="5" placeholder="Contoh: unduhan simpan di D:\Drone\Unduhan, dikelompokkan per bulan lalu tanggal (DD.MM.YYYY) lalu nama simpul tanpa awalan GT. Hasil Trimmer di E:\Hasil Clip per tanggal lalu simpul. Simpul pelabuhan unduhannya ke F:\Pelabuhan."></textarea>
-          <div class="row">
-            <label class="check"><input type="checkbox" id="aif-dl" checked /> Folder unduhan</label>
-            <label class="check"><input type="checkbox" id="aif-tr" checked /> Folder hasil Trimmer</label>
-            <label class="check"><input type="checkbox" id="aif-over" /> Timpa yang sudah terisi</label>
-          </div>
-          <label>Model<select id="aif-model" class="ai-model-select"></select></label>
-          <div id="aif-result" class="ai-result"></div>
-          <div class="dlg-btns">
-            <button type="button" class="btn" data-close>Tutup</button>
-            <button type="button" class="btn primary ai" id="aif-run">Buat &amp; isi folder</button>
-          </div>
-        </div>
-      </dialog>
 
       <dialog id="dlg-ai-training" class="dlg wide">
         <div class="dlg-body">

@@ -70,35 +70,6 @@ def test_parse_json_with_fences(gemini):
     assert body["generationConfig"]["responseMimeType"] == "application/json"
 
 
-def test_expand_pattern():
-    loc = {"id": 7, "name": "GT Prambanan", "template_name": "Gerbang Tol"}
-    p = ai.expand_pattern("D:/Drone/{bulan}/{dd}.{mm}.{yyyy} {hari}/{simpul}", "2026-12-24", loc, {})
-    assert p == r"D:\Drone\Desember\24.12.2026 Kamis\GT Prambanan"
-    assert ai.expand_pattern(r"E:\Hasil\{jenis}\{simpul}", "2026-12-24", loc, {"7": "Prambanan"}) == r"E:\Hasil\Gerbang Tol\Prambanan"
-    assert ai.expand_pattern("Drone/{simpul}", "2026-12-24", loc, {}) is None          # bukan path absolut
-    assert ai.expand_pattern(r"D:\a\{simpul}:x?", "2026-12-24", {"id": 1, "name": 'A/B "C"'}, {}) == r"D:\a\A B C x"
-
-
-def test_suggest_folders_expands_rules(gemini):
-    ai.save_settings({"api_key": KEY})
-    gemini.reply = {"download": {"default": r"D:\Drone\{tanggal}\{simpul}", "by_template": {"pelabuhan": r"E:\Pel\{tanggal}\{simpul}"}},
-                    "trimmer": {"default": r"D:\Hasil\{tanggal}\{simpul}", "by_location": {"7": r"F:\X\{simpul}"}},
-                    "aliases": {"7": "Prambanan"}, "notes": "ok"}
-    locs = [{"id": 7, "name": "GT Prambanan"}, {"id": 3, "name": "Pel. Merak", "template_code": "pelabuhan"}]
-    for l in locs:
-        l.setdefault("template_code", "gerbang_tol")
-    r = ai.suggest_folders("unduh ke D:\\Drone", ["2026-12-24", "2026-12-25"], locs, ["download", "trimmer"])
-    f = r["folders"]
-    assert r["filled"] == 8 and r["notes"] == "ok"
-    assert f["2026-12-24"]["7"] == {"download": r"D:\Drone\2026-12-24\Prambanan", "trimmer": r"F:\X\Prambanan"}
-    assert f["2026-12-25"]["3"]["download"] == r"E:\Pel\2026-12-25\Pel. Merak"
-    prompt = json.loads(gemini.requests[-1].content)["contents"][0]["parts"][0]["text"]
-    assert "GT Prambanan" in prompt and "unduh ke D:" in prompt
-    gemini.reply = {"download": {"default": ""}, "trimmer": {"default": ""}, "notes": "folder induk tidak disebut"}
-    with pytest.raises(ai.AiError, match="folder induk tidak disebut"):
-        ai.suggest_folders("rapi saja", ["2026-12-24"], locs, ["download"])
-
-
 def test_training_advice_filters_params(gemini, tmp_path):
     ai.save_settings({"api_key": KEY})
     f = tmp_path / "Training_KM_57.json"

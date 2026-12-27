@@ -83,18 +83,18 @@ html[data-theme="dark"] .tag.done { color: #30d158; }
 .chip.done, .chip.nothing { background: rgba(52, 199, 89, .16); color: var(--mba-deep); }
 .chip.error { background: rgba(255, 59, 48, .14); color: var(--red); }
 button.link { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; text-decoration: underline; }
-.fill-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-label.check.sm { font-size: 13px; }
-.folders { display: flex; flex-direction: column; gap: 12px; max-height: 620px; overflow: auto; }
-.fday { border-radius: 14px; background: rgba(118, 118, 128, .07); padding: 10px 12px; }
-.fday-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 14px; }
-.fday table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.fday th { text-align: left; font-size: 12px; color: var(--label-2); font-weight: 600; padding: 4px 6px; }
-.fday td { padding: 4px 6px; vertical-align: middle; }
-.fday td.fname { font-weight: 600; white-space: nowrap; width: 1%; padding-right: 12px; }
-.fday .pick input { font-size: 12.5px; padding: 7px 9px; font-family: "SF Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; }
-.fday .pick input.empty { border-color: rgba(255, 149, 0, .7); background: rgba(255, 149, 0, .06); }
-@media (max-width: 760px) { .fday table, .fday tbody, .fday tr, .fday td { display: block; width: 100%; } .fday thead { display: none; } }
+.ftree { margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: rgba(118, 118, 128, .07);
+  font-size: 13px; max-height: 460px; overflow: auto; }
+.ftree:empty { display: none; }
+.ftree-root { font-family: "SF Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 600; margin-bottom: 4px; }
+.ftree-day { margin: 6px 0 0 4px; }
+.ftree-day > small { margin-left: 8px; }
+.ftree-loc { margin: 3px 0 0 22px; font-weight: 600; }
+.ftree-leaf { margin: 2px 0 0 22px; font-weight: 400; }
+.ftree-leaf small { color: var(--label-2); margin-left: 6px; }
+.ftree-more { margin: 8px 0 0 4px; }
+#root-dir { font-family: "SF Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; }
+#root-dir.empty { border-color: rgba(255, 149, 0, .7); background: rgba(255, 149, 0, .06); }
 input[type="range"] { width: 100%; accent-color: var(--mba); margin: 4px 0 0; }
 output { font-weight: 700; color: var(--mba-deep); }
 .ticks { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--label-2); font-weight: 500; padding: 0 2px; }

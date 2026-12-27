@@ -159,23 +159,6 @@ async def ai_test(body: dict | None = None):
     return await run_in_threadpool(_ai_call, ai.test_connection, (body or {}).get("model"))
 
 
-@router.post("/ai/folders")
-async def ai_folders(body: dict, request: Request):
-    """Saran folder unduhan / hasil Trimmer per (hari, simpul) dari instruksi bebas operator.
-    Tidak menyimpan apa pun: hasil diisi ke tabel di halaman dan baru tersimpan saat operator menyimpan."""
-    from . import ai
-    names = {t["code"]: t["name"] for t in all_templates()}
-    locs = []
-    for l in body.get("locations") or []:
-        code = l.get("template_code") or detect_template(l.get("name"))
-        locs.append({"id": int(l["id"]), "name": str(l.get("name") or f"Simpul #{l['id']}"),
-                     "template_code": code, "template_name": names.get(code)})
-    return await run_in_threadpool(_ai_call, ai.suggest_folders, body.get("instruction") or "",
-                                   [str(d) for d in body.get("dates") or []][:62], locs,
-                                   body.get("kinds") or ["download", "trimmer"], body.get("examples") or [],
-                                   body.get("model"))
-
-
 @router.post("/ai/training-advice")
 async def ai_training_advice(body: dict):
     """Analisis file JSON hasil training oleh Gemini + saran optimasi (model & parameter analisis)."""

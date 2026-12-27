@@ -228,7 +228,7 @@ export function initAssistant(opts = {}) {
         <span>Jadwal</span><span>${esc(daysText)} · ambil ${esc(sched.run_time || "00:01")}</span>
         ${s.enabled ? `<span>Berikutnya</span><span>${esc(fmtTime(s.next_run_at))}</span>` : ""}
         <span>Hasil</span><span>${s.auto_verify ? "verifikasi & ekspor otomatis" : "menunggu review operator"}</span>
-        ${s.missing_folders ? `<span>Folder</span><span style="color:#ff9500">${s.missing_folders} belum dipilih</span>` : ""}
+        ${s.missing_folders ? `<span>Folder</span><span style="color:#ff9500">folder output belum dipilih</span>` : ""}
         <span>Terakhir</span><span>${last}</span>
         ${s.db_state && s.db_state !== "connected" ? `<span>Database</span><span style="color:#ff3b30">tidak terhubung</span>` : ""}
       </div>
